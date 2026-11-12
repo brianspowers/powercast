@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Powercast | Family Podcast Manager</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    [x-cloak] { display: none !important; }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans pb-16 selection:bg-purple-500 selection:text-white">
+
+  <!-- Navigation Bar -->
+  <header class="bg-slate-800/80 backdrop-blur sticky top-0 z-50 border-b border-slate-700 px-4 py-3">
+    <div class="max-w-4xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-purple-500/20">
+          <i class="fa-solid fa-podcast text-white text-lg"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-lg leading-tight tracking-tight">Powercast</h1>
+          <p class="text-xs text-slate-400">Companion Management</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="backendStatus" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          Connected
+        </span>
+        <button onclick="loadAllData()" class="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 hover:text-white transition" title="Refresh">
+          <i class="fa-solid fa-rotate text-sm" id="refreshIcon"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-4xl mx-auto px-4 mt-6 space-y-8">
+
+    <!-- Profile Selector Tabs -->
+    <section>
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Listener Profiles</h2>
+      </div>
+      <div class="grid grid-cols-2 gap-3" id="profileTabs">
+        <!-- Rendered dynamically -->
+      </div>
+    </section>
+
+    <!-- Active Profile Playback & Quick Controls -->
+    <section id="playbackSection" class="bg-slate-800 border border-slate-700/80 rounded-2xl p-5 shadow-xl relative overflow-hidden">
+      <!-- Loading skeleton placeholder -->
+      <div id="playbackLoading" class="animate-pulse space-y-4">
+        <div class="h-4 bg-slate-700 rounded w-1/3"></div>
+        <div class="h-10 bg-slate-700 rounded"></div>
+      </div>
+
+      <div id="playbackContent" class="hidden space-y-6">
+        <!-- Profile Header & Badge -->
+        <div class="flex items-center justify-between border-b border-slate-700 pb-4">
+          <div class="flex items-center gap-3">
+            <div id="profileAvatar" class="w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-lg shadow-inner"></div>
+            <div>
+              <h3 id="currentProfileName" class="text-xl font-bold text-white">Nora</h3>
+              <p id="currentDeviceLabel" class="text-xs text-slate-400 flex items-center gap-1.5">
+                <i class="fa-solid fa-satellite-dish"></i>
+                <span>No primary Echo assigned</span>
+              </p>
+            </div>
+          </div>
+          <span id="playbackStatusBadge" class="px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase">
+            Idle
+          </span>
+        </div>
+
+        <!-- Now Playing Card -->
+        <div id="nowPlayingCard" class="bg-slate-900/60 rounded-xl p-4 border border-slate-700/50 space-y-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="space-y-1">
+              <span id="nowPlayingPodcast" class="text-xs font-semibold text-purple-400 uppercase tracking-wide">No active show</span>
+              <h4 id="nowPlayingTitle" class="text-base font-semibold text-white line-clamp-2">Not currently playing</h4>
+            </div>
+            <i class="fa-solid fa-compact-disc text-2xl text-slate-600 animate-spin" id="discIcon" style="animation-duration: 4s;"></i>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="space-y-1.5 pt-2">
+            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+              <div id="progressBar" class="bg-gradient-to-r from-purple-500 to-indigo-500 h-full w-0 transition-all duration-300"></div>
+            </div>
+            <div class="flex justify-between text-xs text-slate-400 font-mono">
+              <span id="currentOffset">00:00</span>
+              <span id="totalDuration">00:00</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Controls Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Random Play Action -->
+          <div class="bg-slate-900/40 rounded-xl p-4 border border-slate-700/40 space-y-3">
+            <div class="flex items-center gap-2 text-sm font-semibold text-slate-200">
+              <i class="fa-solid fa-shuffle text-purple-400"></i>
+              <span>Play Random Episode</span>
+            </div>
+            <p class="text-xs text-slate-400">Picks an unplayed episode from the selected podcast without repeating.</p>
+            <div class="space-y-2">
+              <select id="randomPodcastSelect" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
+                <option value="">-- Choose a Podcast --</option>
+              </select>
+              <button onclick="triggerRandomPlay()" class="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-medium py-2 px-4 rounded-lg text-sm shadow-lg shadow-purple-600/20 transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-play text-xs"></i>
+                <span>Start Random Episode</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Session & Hardware Management -->
+          <div class="bg-slate-900/40 rounded-xl p-4 border border-slate-700/40 space-y-3 flex flex-col justify-between">
+            <div class="space-y-2">
+              <div class="flex items-center gap-2 text-sm font-semibold text-slate-200">
+                <i class="fa-solid fa-sliders text-indigo-400"></i>
+                <span>Controls & Device</span>
+              </div>
+              <button onclick="resetPlayback()" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm py-2 px-3 rounded-lg transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-backward-step"></i>
+                <span>Reset Progress to 0:00</span>
+              </button>
+            </div>
+
+            <div class="pt-2 border-t border-slate-800 space-y-1.5">
+              <label class="text-xs text-slate-400 font-medium block">Default Echo Device ID:</label>
+              <div class="flex gap-2">
+                <input type="text" id="deviceIdInput" placeholder="amzn1.ask.device.xxxxx" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-indigo-500 font-mono">
+                <button onclick="saveDeviceId()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition">
+                  Save
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Podcasts Library Management -->
+    <section class="space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-layer-group text-purple-400 text-base"></i>
+            <span>Curated Podcasts</span>
+          </h2>
+          <p class="text-xs text-slate-400">Available shows for voice commands and random play</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="syncAllPodcasts(this)" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold py-2 px-3.5 rounded-xl transition flex items-center gap-1.5" title="Sync All Podcasts">
+            <i class="fa-solid fa-arrows-rotate text-xs"></i>
+            <span>Sync All</span>
+          </button>
+          <button onclick="toggleAddPodcastModal(true)" class="bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold py-2 px-3.5 rounded-xl shadow-lg shadow-purple-600/20 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-plus text-xs"></i>
+            <span>Add Podcast</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Podcast Cards Grid -->
+      <div id="podcastsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- Rendered dynamically -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Add Podcast Modal -->
+  <div id="addPodcastModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-800 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+        <h3 class="font-bold text-base text-white">Add New Podcast Feed</h3>
+        <button onclick="toggleAddPodcastModal(false)" class="text-slate-400 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form id="addPodcastForm" onsubmit="handleAddPodcast(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Unique ID / Slug</label>
+          <input type="text" id="podcastId" required placeholder="e.g. smash-boom-best" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Podcast Title</label>
+          <input type="text" id="podcastTitle" required placeholder="e.g. Smash Boom Best" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">RSS Feed URL</label>
+          <input type="url" id="podcastFeedUrl" required placeholder="https://feeds.megaphone.fm/..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Cover Image URL (Optional)</label>
+          <input type="url" id="podcastImageUrl" placeholder="https://..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
+        </div>
+        <div class="pt-3 flex gap-2">
+          <button type="button" onclick="toggleAddPodcastModal(false)" class="w-1/2 bg-slate-700 hover:bg-slate-600 text-slate-300 py-2 rounded-lg text-sm font-medium transition">
+            Cancel
+          </button>
+          <button type="submit" id="addPodcastSubmitBtn" class="w-1/2 bg-purple-600 hover:bg-purple-500 text-white py-2 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2">
+            <span>Add Podcast</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Frontend Logic -->
+  <script>
+    let state = {
+      profiles: [],
+      podcasts: [],
+      activeProfileId: 'nora'
+    };
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const bgColors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-800 text-slate-100 border border-slate-700'
+      };
+
+      toast.className = `${bgColors[type]} px-4 py-2.5 rounded-xl text-xs font-medium shadow-2xl flex items-center gap-2 pointer-events-auto transition-all duration-300 transform translate-y-4 opacity-0`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-4', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    function formatTime(seconds) {
+      if (!seconds || isNaN(seconds)) return '00:00';
+      const m = Math.floor(seconds / 60);
+      const s = Math.floor(seconds % 60);
+      return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    }
+
+    async function fetchProxy(endpoint, options = {}) {
+      try {
+        const res = await fetch(`/api/proxy${endpoint}`, {
+          ...options,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(options.headers || {})
+          }
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ message: res.statusText }));
+          throw new Error(err.message || 'Request failed');
+        }
+        return await res.json();
+      } catch (err) {
+        document.getElementById('backendStatus').innerHTML = `
+          <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+          Offline
+        `;
+        document.getElementById('backendStatus').className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-500/10 text-rose-400 border border-rose-500/20';
+        throw err;
+      }
+    }
+
+    async function loadAllData() {
+      const icon = document.getElementById('refreshIcon');
+      icon.classList.add('animate-spin');
+
+      try {
+        const [profilesRes, podcastsRes] = await Promise.all([
+          fetchProxy('/profiles'),
+          fetchProxy('/podcasts')
+        ]);
+
+        state.profiles = profilesRes.profiles || [];
+        state.podcasts = podcastsRes.podcasts || [];
+
+        document.getElementById('backendStatus').innerHTML = `
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          Connected
+        `;
+        document.getElementById('backendStatus').className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+
+        renderProfileTabs();
+        renderActiveProfile();
+        renderPodcastsGrid();
+        renderPodcastSelect();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        setTimeout(() => icon.classList.remove('animate-spin'), 400);
+      }
+    }
+
+    function renderProfileTabs() {
+      const container = document.getElementById('profileTabs');
+      container.innerHTML = state.profiles.map(p => {
+        const isActive = p.id === state.activeProfileId;
+        const isPlaying = p.playback?.status === 'playing';
+        const activeBg = p.id === 'nora' ? 'from-pink-500 to-purple-600' : 'from-indigo-500 to-blue-600';
+
+        return `
+          <button onclick="selectProfile('${p.id}')" class="p-3.5 rounded-xl border text-left transition relative overflow-hidden flex items-center justify-between ${
+            isActive 
+              ? 'bg-slate-800 border-purple-500/80 shadow-lg shadow-purple-500/10' 
+              : 'bg-slate-800/40 border-slate-700/60 hover:bg-slate-800/80'
+          }">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-gradient-to-tr ${activeBg} flex items-center justify-center font-bold text-white shadow-md">
+                ${p.name.charAt(0)}
+              </div>
+              <div>
+                <h4 class="font-bold text-sm text-white">${p.name}</h4>
+                <p class="text-xs ${isPlaying ? 'text-emerald-400' : 'text-slate-400'} flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full ${isPlaying ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}"></span>
+                  ${isPlaying ? 'Playing' : 'Idle'}
+                </p>
+              </div>
+            </div>
+            ${isActive ? '<i class="fa-solid fa-circle-check text-purple-400 text-base"></i>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectProfile(profileId) {
+      state.activeProfileId = profileId;
+      renderProfileTabs();
+      renderActiveProfile();
+    }
+
+    function renderActiveProfile() {
+      const profile = state.profiles.find(p => p.id === state.activeProfileId);
+      if (!profile) return;
+
+      document.getElementById('playbackLoading').classList.add('hidden');
+      document.getElementById('playbackContent').classList.remove('hidden');
+
+      // Profile avatar
+      const avatar = document.getElementById('profileAvatar');
+      avatar.innerText = profile.name.charAt(0);
+      avatar.className = `w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-lg text-white shadow-inner bg-gradient-to-tr ${
+        profile.id === 'nora' ? 'from-pink-500 to-purple-600' : 'from-indigo-500 to-blue-600'
+      }`;
+
+      document.getElementById('currentProfileName').innerText = profile.name;
+      document.getElementById('currentDeviceLabel').innerHTML = profile.default_device_id
+        ? `<i class="fa-solid fa-satellite-dish text-emerald-400"></i> Echo: <code class="font-mono text-slate-300 text-[10px]">${profile.default_device_id.slice(0, 16)}...</code>`
+        : `<i class="fa-solid fa-circle-exclamation text-amber-400"></i> No primary Echo mapped`;
+
+      document.getElementById('deviceIdInput').value = profile.default_device_id || '';
+
+      // Playback State
+      const pb = profile.playback;
+      const statusBadge = document.getElementById('playbackStatusBadge');
+      const discIcon = document.getElementById('discIcon');
+
+      if (pb && pb.status === 'playing') {
+        statusBadge.className = 'px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+        statusBadge.innerText = 'Playing';
+        discIcon.classList.add('text-purple-400', 'animate-spin');
+        discIcon.classList.remove('text-slate-600');
+      } else if (pb && pb.status === 'paused') {
+        statusBadge.className = 'px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase bg-amber-500/20 text-amber-400 border border-amber-500/30';
+        statusBadge.innerText = 'Paused';
+        discIcon.classList.remove('animate-spin');
+        discIcon.classList.add('text-amber-400');
+      } else {
+        statusBadge.className = 'px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase bg-slate-700 text-slate-300';
+        statusBadge.innerText = 'Idle';
+        discIcon.classList.remove('animate-spin', 'text-purple-400', 'text-amber-400');
+        discIcon.classList.add('text-slate-600');
+      }
+
+      document.getElementById('nowPlayingPodcast').innerText = pb?.podcast_title || 'No active show';
+      document.getElementById('nowPlayingTitle').innerText = pb?.episode_title || 'Nothing currently queued';
+
+      const offsetSec = Math.floor((pb?.offset_ms || 0) / 1000);
+      const totalSec = pb?.duration_seconds || (offsetSec > 0 ? offsetSec * 2 : 0);
+      const percent = totalSec > 0 ? Math.min(100, Math.round((offsetSec / totalSec) * 100)) : 0;
+
+      document.getElementById('progressBar').style.width = `${percent}%`;
+      document.getElementById('currentOffset').innerText = formatTime(offsetSec);
+      document.getElementById('totalDuration').innerText = totalSec > 0 ? formatTime(totalSec) : '--:--';
+    }
+
+    function renderPodcastSelect() {
+      const select = document.getElementById('randomPodcastSelect');
+      select.innerHTML = '<option value="">-- Choose a Podcast --</option>' +
+        state.podcasts.map(pod => `<option value="${pod.id}">${pod.title}</option>`).join('');
+    }
+
+    function formatRelativeTime(dateString) {
+      if (!dateString) return 'Never';
+      // SQLite returns UTC string like 'YYYY-MM-DD HH:MM:SS'
+      const date = new Date(dateString.includes('T') ? dateString : dateString.replace(' ', 'T') + 'Z');
+      const diffSec = Math.floor((Date.now() - date.getTime()) / 1000);
+      if (isNaN(diffSec) || diffSec < 0) return 'Just now';
+      if (diffSec < 60) return 'Just now';
+      if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+      return `${Math.floor(diffSec / 86400)}d ago`;
+    }
+
+    function renderPodcastsGrid() {
+      const grid = document.getElementById('podcastsGrid');
+      if (state.podcasts.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-2 text-center py-8 bg-slate-800/40 rounded-xl border border-slate-700/50">
+            <p class="text-sm text-slate-400">No podcasts added yet. Click "+ Add Podcast" to add your first feed.</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = state.podcasts.map(pod => `
+        <div class="bg-slate-800 border border-slate-700/70 rounded-xl p-4 flex gap-4 items-center justify-between">
+          <div class="flex items-center gap-3 overflow-hidden">
+            <div class="w-14 h-14 rounded-lg bg-slate-700 flex-shrink-0 overflow-hidden flex items-center justify-center text-slate-500">
+              ${pod.image_url ? `<img src="${pod.image_url}" class="w-full h-full object-cover" onerror="this.remove()">` : '<i class="fa-solid fa-radio text-lg"></i>'}
+            </div>
+            <div class="min-w-0">
+              <h4 class="font-bold text-sm text-white truncate">${pod.title}</h4>
+              <p class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
+                <i class="fa-regular fa-clock text-[10px] text-slate-500"></i>
+                <span>Synced: <strong class="text-slate-300 font-normal">${formatRelativeTime(pod.last_synced_at)}</strong></span>
+              </p>
+            </div>
+          </div>
+          <button onclick="syncPodcast('${pod.id}', this)" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 flex-shrink-0" title="Sync Feed">
+            <i class="fa-solid fa-arrows-rotate text-xs"></i>
+            <span>Sync</span>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    async function triggerRandomPlay() {
+      const select = document.getElementById('randomPodcastSelect');
+      const podcastId = select.value;
+      if (!podcastId) {
+        showToast('Please select a podcast first', 'error');
+        return;
+      }
+
+      try {
+        const res = await fetchProxy(`/profiles/${state.activeProfileId}/random-play`, {
+          method: 'POST',
+          body: JSON.stringify({ podcast_id: podcastId })
+        });
+        showToast(`Playing "${res.episode.title}" for ${state.activeProfileId}!`, 'success');
+        loadAllData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function resetPlayback() {
+      try {
+        await fetchProxy(`/profiles/${state.activeProfileId}/playback/reset`, {
+          method: 'POST',
+          body: JSON.stringify({ offset_ms: 0 })
+        });
+        showToast('Playback offset reset to 0:00', 'success');
+        loadAllData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function saveDeviceId() {
+      const deviceId = document.getElementById('deviceIdInput').value.trim();
+      try {
+        await fetchProxy(`/profiles/${state.activeProfileId}/device`, {
+          method: 'POST',
+          body: JSON.stringify({ device_id: deviceId || null })
+        });
+        showToast('Assigned Echo device ID updated', 'success');
+        loadAllData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function syncPodcast(podcastId, btn) {
+      const icon = btn.querySelector('i');
+      icon.classList.add('animate-spin');
+      btn.disabled = true;
+
+      try {
+        const res = await fetchProxy(`/podcasts/${podcastId}/sync`, { method: 'POST' });
+        showToast(`Synced ${res.addedOrUpdated} episodes!`, 'success');
+        loadAllData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        icon.classList.remove('animate-spin');
+        btn.disabled = false;
+      }
+    }
+
+    async function syncAllPodcasts(btn) {
+      const icon = btn.querySelector('i');
+      icon.classList.add('animate-spin');
+      btn.disabled = true;
+
+      try {
+        const res = await fetchProxy('/podcasts/sync-all', { method: 'POST' });
+        showToast(`Synced ${res.syncedPodcasts}/${res.totalPodcasts} shows (${res.totalEpisodes} episodes)!`, 'success');
+        loadAllData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        icon.classList.remove('animate-spin');
+        btn.disabled = false;
+      }
+    }
+
+    function toggleAddPodcastModal(show) {
+      document.getElementById('addPodcastModal').classList.toggle('hidden', !show);
+    }
+
+    async function handleAddPodcast(e) {
+      e.preventDefault();
+      const btn = document.getElementById('addPodcastSubmitBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner animate-spin"></i> Adding...';
+
+      const payload = {
+        id: document.getElementById('podcastId').value.trim(),
+        title: document.getElementById('podcastTitle').value.trim(),
+        feed_url: document.getElementById('podcastFeedUrl').value.trim(),
+        image_url: document.getElementById('podcastImageUrl').value.trim() || undefined,
+      };
+
+      try {
+        const res = await fetchProxy('/podcasts', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+
+        const syncId = res.id || payload.id;
+        showToast('Podcast added! Ingesting episodes...', 'info');
+        toggleAddPodcastModal(false);
+        document.getElementById('addPodcastForm').reset();
+
+        // Auto sync feed
+        await fetchProxy(`/podcasts/${syncId}/sync`, { method: 'POST' });
+        showToast('Feed synced successfully!', 'success');
+        loadAllData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = 'Add Podcast';
+      }
+    }
+
+    // Auto-refresh every 10 seconds for live progress
+    setInterval(loadAllData, 10000);
+
+    // Initial load
+    loadAllData();
+  </script>
+</body>
+</html>

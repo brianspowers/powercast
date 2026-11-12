@@ -1,0 +1,199 @@
+import { Router, type Request, type Response } from 'express';
+import { requireAdminAuth } from '../middleware/auth.js';
+import { getDatabase } from '../db/index.js';
+import { ProfileService } from '../services/profileService.js';
+import { PodcastService } from '../services/podcastService.js';
+import { PlayerService } from '../services/playerService.js';
+import { InteractionModelService } from '../services/interactionModelService.js';
+
+function getParam(param: string | string[] | undefined): string {
+  if (Array.isArray(param)) return param[0];
+  return param || '';
+}
+
+export function createManagementRouter(): Router {
+  const router = Router();
+
+  // All routes in this router require authentication
+  router.use(requireAdminAuth);
+
+  const db = getDatabase();
+
+  /**
+   * GET /api/manage/status
+   * High level overview for companion dashboard
+   */
+  router.get('/status', (_req: Request, res: Response) => {
+    const podcastCount = db.prepare('SELECT COUNT(*) as count FROM podcasts').get() as { count: number };
+    const episodeCount = db.prepare('SELECT COUNT(*) as count FROM episodes').get() as { count: number };
+    const profiles = ProfileService.getAllProfiles().map(p => ({
+      ...p,
+      playback: PlayerService.getPlaybackState(p.id),
+    }));
+
+    res.json({
+      status: 'ok',
+      counts: {
+        podcasts: podcastCount.count,
+        episodes: episodeCount.count,
+      },
+      profiles,
+    });
+  });
+
+  /**
+   * GET /api/manage/profiles
+   * List all user profiles
+   */
+  router.get('/profiles', (_req: Request, res: Response) => {
+    const profiles = ProfileService.getAllProfiles().map(p => ({
+      ...p,
+      playback: PlayerService.getPlaybackState(p.id),
+    }));
+    res.json({ profiles });
+  });
+
+  /**
+   * POST /api/manage/profiles/:id/device
+   * Bind an Echo deviceId as default primary device for a profile
+   */
+  router.post('/profiles/:id/device', (req: Request, res: Response) => {
+    const profileId = getParam(req.params.id);
+    const { device_id } = req.body;
+
+    const profile = ProfileService.getProfileById(profileId);
+    if (!profile) {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+
+    ProfileService.setDefaultDevice(profileId, device_id || null);
+    res.json({ message: `Assigned device '${device_id}' to profile '${profile.name}'` });
+  });
+
+  /**
+   * GET /api/manage/profiles/:id/playback
+   */
+  router.get('/profiles/:id/playback', (req: Request, res: Response) => {
+    const profileId = getParam(req.params.id);
+    const playback = PlayerService.getPlaybackState(profileId);
+    if (!playback) {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    res.json({ playback });
+  });
+
+  /**
+   * POST /api/manage/profiles/:id/playback/reset
+   */
+  router.post('/profiles/:id/playback/reset', (req: Request, res: Response) => {
+    const profileId = getParam(req.params.id);
+    const offsetMs = typeof req.body?.offset_ms === 'number' ? req.body.offset_ms : 0;
+    
+    db.prepare(`
+      UPDATE playback_state 
+      SET offset_ms = ?, updated_at = CURRENT_TIMESTAMP 
+      WHERE profile_id = ?
+    `).run(offsetMs, profileId);
+
+    res.json({ message: 'Playback offset reset', profile_id: profileId, offset_ms: offsetMs });
+  });
+
+  /**
+   * POST /api/manage/profiles/:id/random-play
+   * Start a random play session on a specific podcast for a profile
+   */
+  router.post('/profiles/:id/random-play', (req: Request, res: Response) => {
+    const profileId = getParam(req.params.id);
+    const { podcast_id } = req.body;
+
+    if (!podcast_id) {
+      res.status(400).json({ error: 'Missing podcast_id' });
+      return;
+    }
+
+    const result = PlayerService.startRandomPlay(profileId, podcast_id);
+    if (!result) {
+      res.status(404).json({ error: 'No episodes found for this podcast' });
+      return;
+    }
+
+    res.json(result);
+  });
+
+  /**
+   * GET /api/manage/podcasts
+   */
+  router.get('/podcasts', (_req: Request, res: Response) => {
+    const podcasts = PodcastService.listPodcasts();
+    res.json({ podcasts });
+  });
+
+  /**
+   * POST /api/manage/podcasts
+   * Add a new podcast by feed URL
+   */
+  router.post('/podcasts', (req: Request, res: Response) => {
+    const { id, title, feed_url, image_url, description } = req.body;
+    if (!id || !title || !feed_url) {
+      res.status(400).json({ error: 'id, title, and feed_url are required' });
+      return;
+    }
+
+    const saved = PodcastService.addPodcast({ id, title, feed_url, image_url, description });
+    try {
+      InteractionModelService.saveInteractionModelFile();
+    } catch (modelErr) {
+      console.warn('[Management] Failed to update interaction model file on disk:', modelErr);
+    }
+    res.status(201).json({ message: 'Podcast added', id: saved.id });
+  });
+
+  /**
+   * DELETE /api/manage/podcasts/:id
+   * Removes a podcast and its episodes from the catalog
+   */
+  router.delete('/podcasts/:id', (req: Request, res: Response) => {
+    const podcastId = getParam(req.params.id);
+    db.prepare('DELETE FROM episodes WHERE podcast_id = ?').run(podcastId);
+    db.prepare('DELETE FROM podcasts WHERE id = ?').run(podcastId);
+
+    try {
+      InteractionModelService.saveInteractionModelFile();
+    } catch (modelErr) {
+      console.warn('[Management] Failed to update interaction model file on disk:', modelErr);
+    }
+
+    res.json({ message: `Podcast '${podcastId}' deleted successfully` });
+  });
+
+  /**
+   * POST /api/manage/podcasts/:id/sync
+   * Fetch and ingest latest episodes from RSS feed
+   */
+  router.post('/podcasts/:id/sync', async (req: Request, res: Response) => {
+    const podcastId = getParam(req.params.id);
+    try {
+      const result = await PodcastService.syncPodcastFeed(podcastId);
+      res.json({ message: 'Sync complete', podcastId, ...result });
+    } catch (err: any) {
+      res.status(500).json({ error: 'SyncFailed', message: err.message });
+    }
+  });
+
+  /**
+   * POST /api/manage/podcasts/sync-all
+   * Fetch and ingest latest episodes from all active podcast feeds
+   */
+  router.post('/podcasts/sync-all', async (_req: Request, res: Response) => {
+    try {
+      const summary = await PodcastService.syncAllActivePodcasts();
+      res.json({ message: 'Bulk sync complete', ...summary });
+    } catch (err: any) {
+      res.status(500).json({ error: 'BulkSyncFailed', message: err.message });
+    }
+  });
+
+  return router;
+}

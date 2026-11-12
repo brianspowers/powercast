@@ -1,0 +1,50 @@
+services:
+  # ============================================================
+  # 1. Alexa Skill Backend & Private Management API
+  # Expose via standard reverse proxy (Port 443 HTTPS) for Alexa
+  # ============================================================
+  powercast-api:
+    image: ${IMAGE_NAME:-powercast}:latest
+    container_name: powercast-api
+    restart: unless-stopped
+    command: ["node", "dist/index.js"]
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_PATH=/app/data/powercast.db
+      - ADMIN_API_KEY=${ADMIN_API_KEY}
+      - ALEXA_SKILL_ID=${ALEXA_SKILL_ID}
+      - ALEXA_VERIFY_SIGNATURE=${ALEXA_VERIFY_SIGNATURE:-true}
+      - FEED_SYNC_INTERVAL_HOURS=${FEED_SYNC_INTERVAL_HOURS:-6}
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  # ============================================================
+  # 2. Companion Web Management App
+  # Expose via Cloudflare Tunnel on a private subdomain
+  # e.g. manage.yourdomain.com protected by Cloudflare Access
+  # ============================================================
+  powercast-admin:
+    image: ${IMAGE_NAME:-powercast}:latest
+    container_name: powercast-admin
+    restart: unless-stopped
+    command: ["node", "dist/admin/index.js"]
+    ports:
+      - "${ADMIN_PORT:-3001}:3001"
+    environment:
+      - NODE_ENV=production
+      - ADMIN_PORT=3001
+      - API_BACKEND_URL=http://powercast-api:3000
+      - ADMIN_API_KEY=${ADMIN_API_KEY}
+    volumes:
+      - ./public:/app/public
+    depends_on:
+      - powercast-api

@@ -1,0 +1,12 @@
+# Optional: Copy this file to docker-compose.override.yml if you want
+# to build Docker images locally from source instead of pulling from GHCR:
+services:
+  powercast-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+  powercast-admin:
+    build:
+      context: .
+      dockerfile: Dockerfile
