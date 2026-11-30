@@ -81,6 +81,64 @@ export function createManagementRouter(): Router {
   });
 
   /**
+   * GET /api/manage/devices
+   * List all known Echo devices, their labels, home owners, and active sessions
+   */
+  router.get('/devices', (_req: Request, res: Response) => {
+    const devices = ProfileService.listKnownDevices();
+    res.json({ devices });
+  });
+
+  /**
+   * PUT /api/manage/devices/:deviceId/label
+   * Set or clear a friendly nickname for an Echo device
+   */
+  router.put('/devices/:deviceId/label', (req: Request, res: Response) => {
+    const deviceId = decodeURIComponent(getParam(req.params.deviceId));
+    const label = typeof req.body?.label === 'string' ? req.body.label : null;
+    ProfileService.setDeviceLabel(deviceId, label);
+    res.json({ message: 'Device label updated', device_id: deviceId, label: label?.trim() || null });
+  });
+
+  /**
+   * PUT /api/manage/devices/:deviceId/owner
+   * Assign an Echo device as a profile's home/default Echo, or unassign (profile_id: null)
+   */
+  router.put('/devices/:deviceId/owner', (req: Request, res: Response) => {
+    const deviceId = decodeURIComponent(getParam(req.params.deviceId));
+    const profileId = typeof req.body?.profile_id === 'string' && req.body.profile_id.trim()
+      ? req.body.profile_id.trim()
+      : null;
+
+    if (profileId) {
+      const profile = ProfileService.getProfileById(profileId);
+      if (!profile) {
+        res.status(404).json({ error: 'Profile not found' });
+        return;
+      }
+      log.info('Management API: set home Echo owner', { deviceId, profileId });
+      ProfileService.setDefaultDevice(profileId, deviceId);
+      res.json({ message: `Set as ${profile.name}'s home Echo`, device_id: deviceId, profile_id: profileId });
+      return;
+    }
+
+    // Unassign from any profile that currently owns this device
+    log.info('Management API: unassigned home Echo owner', { deviceId });
+    db.prepare('UPDATE profiles SET default_device_id = NULL WHERE default_device_id = ?').run(deviceId);
+    res.json({ message: 'Device unassigned (shared Echo)', device_id: deviceId, profile_id: null });
+  });
+
+  /**
+   * DELETE /api/manage/devices/:deviceId/session
+   * Clear the active temporary session on an Echo device
+   */
+  router.delete('/devices/:deviceId/session', (req: Request, res: Response) => {
+    const deviceId = decodeURIComponent(getParam(req.params.deviceId));
+    ProfileService.clearDeviceSession(deviceId);
+    res.json({ message: 'Device session cleared', device_id: deviceId });
+  });
+
+  /**
    * GET /api/manage/profiles/:id/playback
    */
   router.get('/profiles/:id/playback', (req: Request, res: Response) => {

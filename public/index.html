@@ -173,6 +173,72 @@
       </div>
     </section>
 
+    <!-- Echo Devices & Home Assignment -->
+    <section class="space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-satellite-dish text-indigo-400 text-base"></i>
+            <span>Echo Devices &amp; Home Assignment</span>
+          </h2>
+          <p class="text-xs text-slate-400">Echoes that have talked to Powercast appear here automatically. Assign each room's "home" Echo or clear shared sessions.</p>
+        </div>
+        <button onclick="loadDevices()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold py-2 px-3.5 rounded-xl transition flex items-center gap-1.5" title="Refresh Devices">
+          <i class="fa-solid fa-arrows-rotate text-xs"></i>
+          <span>Refresh</span>
+        </button>
+      </div>
+
+      <div id="devicesList" class="space-y-3">
+        <!-- Rendered dynamically -->
+      </div>
+    </section>
+
+    <!-- Server Logs Viewer -->
+    <section class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-terminal text-emerald-400 text-base"></i>
+            <span>Server Logs</span>
+          </h2>
+          <p class="text-xs text-slate-400" id="logsFileLabel">Recent logs from powercast.log</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="text" id="logSearchInput" oninput="renderLogs()" placeholder="Filter (e.g. resolveProfile, Nora)..." class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 w-44 sm:w-52">
+          <select id="logLevelSelect" onchange="loadLogs()" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+            <option value="">All Levels</option>
+            <option value="debug">DEBUG</option>
+            <option value="info">INFO</option>
+            <option value="warn">WARN</option>
+            <option value="error">ERROR</option>
+          </select>
+          <select id="logLinesSelect" onchange="loadLogs()" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+            <option value="100">100 lines</option>
+            <option value="250" selected>250 lines</option>
+            <option value="500">500 lines</option>
+            <option value="1000">1000 lines</option>
+          </select>
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 cursor-pointer select-none">
+            <input type="checkbox" id="logAutoRefresh" class="accent-emerald-500">
+            <span>Auto</span>
+          </label>
+          <button onclick="copyVisibleLogs()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold py-1.5 px-3 rounded-lg transition flex items-center gap-1.5" title="Copy visible logs">
+            <i class="fa-regular fa-copy text-xs"></i>
+            <span>Copy</span>
+          </button>
+          <button onclick="loadLogs()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-1.5 px-3 rounded-lg transition flex items-center gap-1.5" title="Refresh Logs">
+            <i class="fa-solid fa-rotate text-xs"></i>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-700/80 rounded-xl p-3 font-mono text-[11px] leading-relaxed max-h-96 overflow-y-auto space-y-0.5" id="logsViewer">
+        <p class="text-slate-500">Loading logs...</p>
+      </div>
+    </section>
+
   </main>
 
   <!-- Add Podcast Modal -->
@@ -222,8 +288,22 @@
     let state = {
       profiles: [],
       podcasts: [],
+      devices: [],
+      logs: [],
+      logFilePath: '',
+      logTotalLines: 0,
       activeProfileId: 'nora'
     };
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
 
     function showToast(message, type = 'info') {
       const container = document.getElementById('toastContainer');
@@ -284,13 +364,15 @@
       icon.classList.add('animate-spin');
 
       try {
-        const [profilesRes, podcastsRes] = await Promise.all([
+        const [profilesRes, podcastsRes, devicesRes] = await Promise.all([
           fetchProxy('/profiles'),
-          fetchProxy('/podcasts')
+          fetchProxy('/podcasts'),
+          fetchProxy('/devices')
         ]);
 
         state.profiles = profilesRes.profiles || [];
         state.podcasts = podcastsRes.podcasts || [];
+        state.devices = devicesRes.devices || [];
 
         document.getElementById('backendStatus').innerHTML = `
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -302,6 +384,11 @@
         renderActiveProfile();
         renderPodcastsGrid();
         renderPodcastSelect();
+        renderDevicesList();
+
+        if (document.getElementById('logAutoRefresh')?.checked || state.logs.length === 0) {
+          loadLogs();
+        }
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
@@ -361,8 +448,10 @@
       }`;
 
       document.getElementById('currentProfileName').innerText = profile.name;
+      const knownDevice = state.devices.find(d => d.device_id === profile.default_device_id);
+      const deviceFriendly = knownDevice?.label ? `${escapeHtml(knownDevice.label)} ` : '';
       document.getElementById('currentDeviceLabel').innerHTML = profile.default_device_id
-        ? `<i class="fa-solid fa-satellite-dish text-emerald-400"></i> Echo: <code class="font-mono text-slate-300 text-[10px]">${profile.default_device_id.slice(0, 16)}...</code>`
+        ? `<i class="fa-solid fa-satellite-dish text-emerald-400"></i> ${deviceFriendly}<code class="font-mono text-slate-300 text-[10px]">${escapeHtml(profile.default_device_id.slice(0, 18))}...</code>`
         : `<i class="fa-solid fa-circle-exclamation text-amber-400"></i> No primary Echo mapped`;
 
       document.getElementById('deviceIdInput').value = profile.default_device_id || '';
@@ -575,6 +664,180 @@
 
     // Auto-refresh every 10 seconds for live progress
     setInterval(loadAllData, 10000);
+
+    // --- Echo Devices Management ---
+    async function loadDevices() {
+      try {
+        const res = await fetchProxy('/devices');
+        state.devices = res.devices || [];
+        renderDevicesList();
+        renderActiveProfile();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function renderDevicesList() {
+      const container = document.getElementById('devicesList');
+      if (!state.devices || state.devices.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-6 bg-slate-800/40 rounded-xl border border-slate-700/50">
+            <p class="text-sm text-slate-400">No Echo devices seen yet. Ask Alexa to open Powercast on an Echo and it will show up here automatically.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.devices.map((dev, idx) => {
+        const encodedId = encodeURIComponent(dev.device_id);
+        const ownerOptions = [
+          `<option value="" ${!dev.default_profile_id ? 'selected' : ''}>Shared / No Home Owner</option>`,
+          ...state.profiles.map(p =>
+            `<option value="${escapeHtml(p.id)}" ${dev.default_profile_id === p.id ? 'selected' : ''}>${escapeHtml(p.name)}'s Home Echo</option>`
+          )
+        ].join('');
+
+        const hasSession = Boolean(dev.session_profile_id);
+        const sessionBadge = hasSession
+          ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] bg-amber-500/10 text-amber-300 border border-amber-500/20">
+               Active session: <strong>${escapeHtml(dev.session_profile_name || dev.session_profile_id)}</strong> (${formatRelativeTime(dev.session_last_active_at)})
+               <button onclick="clearDeviceSession('${encodedId}')" class="ml-1 text-amber-200 hover:text-white underline" title="Clear temporary session">Clear</button>
+             </span>`
+          : `<span class="text-[11px] text-slate-500">No active session</span>`;
+
+        return `
+          <div class="bg-slate-800 border border-slate-700/70 rounded-xl p-4 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-2 flex-1 min-w-0">
+                <input type="text" id="deviceLabel-${idx}" value="${escapeHtml(dev.label || '')}" placeholder="Nickname (e.g. Nora's Room Echo)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-white focus:outline-none focus:border-indigo-500 flex-1 min-w-0">
+                <button onclick="saveDeviceLabel('${encodedId}', ${idx})" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium transition flex-shrink-0">
+                  Save Name
+                </button>
+              </div>
+              <div class="flex items-center gap-2 flex-shrink-0">
+                <select onchange="assignDeviceOwner('${encodedId}', this.value)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-purple-500">
+                  ${ownerOptions}
+                </select>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pt-1 border-t border-slate-700/50">
+              <div class="flex items-center gap-2 min-w-0">
+                <code class="font-mono text-[11px] text-slate-400 truncate max-w-[260px] sm:max-w-md" title="${escapeHtml(dev.device_id)}">${escapeHtml(dev.device_id)}</code>
+                <button onclick="copyText('${escapeHtml(dev.device_id)}')" class="text-slate-400 hover:text-white" title="Copy Device ID">
+                  <i class="fa-regular fa-copy"></i>
+                </button>
+                <span class="text-slate-600">•</span>
+                <span>Seen: <strong class="text-slate-300 font-normal">${formatRelativeTime(dev.last_seen_at)}</strong></span>
+              </div>
+              <div>${sessionBadge}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function saveDeviceLabel(encodedId, idx) {
+      const input = document.getElementById(`deviceLabel-${idx}`);
+      const label = input ? input.value.trim() : '';
+      try {
+        await fetchProxy(`/devices/${encodedId}/label`, {
+          method: 'PUT',
+          body: JSON.stringify({ label })
+        });
+        showToast('Echo nickname saved', 'success');
+        loadDevices();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function assignDeviceOwner(encodedId, profileId) {
+      try {
+        const res = await fetchProxy(`/devices/${encodedId}/owner`, {
+          method: 'PUT',
+          body: JSON.stringify({ profile_id: profileId || null })
+        });
+        showToast(res.message || 'Home Echo updated', 'success');
+        loadAllData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function clearDeviceSession(encodedId) {
+      try {
+        await fetchProxy(`/devices/${encodedId}/session`, { method: 'DELETE' });
+        showToast('Active session cleared', 'success');
+        loadDevices();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Copied to clipboard', 'info');
+      } catch {
+        showToast('Could not copy to clipboard', 'error');
+      }
+    }
+
+    // --- Server Logs Viewer ---
+    async function loadLogs() {
+      const level = document.getElementById('logLevelSelect').value;
+      const lines = document.getElementById('logLinesSelect').value || '250';
+      const params = new URLSearchParams({ lines });
+      if (level) params.set('level', level);
+
+      try {
+        const res = await fetchProxy(`/logs?${params.toString()}`);
+        state.logs = res.lines || [];
+        state.logFilePath = res.filePath || '';
+        state.logTotalLines = res.totalLines || 0;
+        document.getElementById('logsFileLabel').innerText = state.logFilePath
+          ? `${state.logFilePath} (${state.logTotalLines} total lines)`
+          : 'Recent server logs';
+        renderLogs();
+      } catch (err) {
+        document.getElementById('logsViewer').innerHTML = `<p class="text-rose-400">Failed to load logs: ${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    function getFilteredLogs() {
+      const q = (document.getElementById('logSearchInput').value || '').trim().toLowerCase();
+      if (!q) return state.logs;
+      return state.logs.filter(line => line.toLowerCase().includes(q));
+    }
+
+    function renderLogs() {
+      const viewer = document.getElementById('logsViewer');
+      const filtered = getFilteredLogs();
+      if (filtered.length === 0) {
+        viewer.innerHTML = `<p class="text-slate-500">No matching log lines.</p>`;
+        return;
+      }
+
+      viewer.innerHTML = filtered.map(line => {
+        let colorClass = 'text-slate-300';
+        if (line.includes('[ERROR]')) colorClass = 'text-rose-400';
+        else if (line.includes('[WARN ]')) colorClass = 'text-amber-300';
+        else if (line.includes('[INFO ]')) colorClass = 'text-sky-300';
+        else if (line.includes('[DEBUG]')) colorClass = 'text-slate-400';
+        return `<div class="${colorClass} whitespace-pre-wrap break-all">${escapeHtml(line)}</div>`;
+      }).join('');
+
+      viewer.scrollTop = viewer.scrollHeight;
+    }
+
+    async function copyVisibleLogs() {
+      const filtered = getFilteredLogs();
+      if (filtered.length === 0) {
+        showToast('No logs to copy', 'info');
+        return;
+      }
+      await copyText(filtered.join('\n'));
+    }
 
     // Initial load
     loadAllData();

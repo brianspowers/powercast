@@ -15,6 +15,13 @@ CREATE TABLE IF NOT EXISTS device_sessions (
   FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
 );
 
+-- Known Echo devices seen by the skill (for friendly labels & home assignment in Admin UI)
+CREATE TABLE IF NOT EXISTS known_devices (
+  device_id TEXT PRIMARY KEY,
+  label TEXT,
+  last_seen_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Podcasts table
 CREATE TABLE IF NOT EXISTS podcasts (
   id TEXT PRIMARY KEY,

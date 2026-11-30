@@ -10,6 +10,17 @@ export interface Profile {
   created_at?: string;
 }
 
+export interface KnownDevice {
+  device_id: string;
+  label: string | null;
+  last_seen_at: string | null;
+  default_profile_id: string | null;
+  default_profile_name: string | null;
+  session_profile_id: string | null;
+  session_profile_name: string | null;
+  session_last_active_at: string | null;
+}
+
 export class ProfileService {
   /**
    * Resolves who is speaking on a given device.
@@ -21,6 +32,10 @@ export class ProfileService {
    */
   static resolveProfile(deviceId: string, spokenName?: string, sessionProfileId?: string): Profile | null {
     const db = getDatabase();
+
+    if (deviceId && deviceId !== 'default-device') {
+      this.touchKnownDevice(deviceId);
+    }
 
     // 1. Explicit name provided in the utterance
     if (spokenName && spokenName.trim()) {
@@ -154,5 +169,61 @@ export class ProfileService {
   static getAllProfiles(): Profile[] {
     const db = getDatabase();
     return db.prepare('SELECT * FROM profiles ORDER BY name ASC').all() as Profile[];
+  }
+
+  static touchKnownDevice(deviceId: string): void {
+    const db = getDatabase();
+    db.prepare(`
+      INSERT INTO known_devices (device_id, last_seen_at)
+      VALUES (?, CURRENT_TIMESTAMP)
+      ON CONFLICT(device_id) DO UPDATE SET
+        last_seen_at = CURRENT_TIMESTAMP
+    `).run(deviceId);
+  }
+
+  static setDeviceLabel(deviceId: string, label: string | null): void {
+    const db = getDatabase();
+    const cleanLabel = label && label.trim() ? label.trim() : null;
+    db.prepare(`
+      INSERT INTO known_devices (device_id, label, last_seen_at)
+      VALUES (?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(device_id) DO UPDATE SET
+        label = excluded.label
+    `).run(deviceId, cleanLabel);
+    log.info('Updated device label', { deviceId, label: cleanLabel });
+  }
+
+  static clearDeviceSession(deviceId: string): void {
+    const db = getDatabase();
+    db.prepare('DELETE FROM device_sessions WHERE device_id = ?').run(deviceId);
+    log.info('Cleared active device session', { deviceId });
+  }
+
+  static listKnownDevices(): KnownDevice[] {
+    const db = getDatabase();
+    return db.prepare(`
+      WITH all_ids AS (
+        SELECT device_id FROM known_devices
+        UNION
+        SELECT default_device_id AS device_id FROM profiles WHERE default_device_id IS NOT NULL AND default_device_id != ''
+        UNION
+        SELECT device_id FROM device_sessions
+      )
+      SELECT
+        a.device_id,
+        kd.label,
+        kd.last_seen_at,
+        p_def.id AS default_profile_id,
+        p_def.name AS default_profile_name,
+        ds.profile_id AS session_profile_id,
+        p_sess.name AS session_profile_name,
+        ds.last_active_at AS session_last_active_at
+      FROM all_ids a
+      LEFT JOIN known_devices kd ON kd.device_id = a.device_id
+      LEFT JOIN profiles p_def ON p_def.default_device_id = a.device_id
+      LEFT JOIN device_sessions ds ON ds.device_id = a.device_id
+      LEFT JOIN profiles p_sess ON p_sess.id = ds.profile_id
+      ORDER BY COALESCE(kd.last_seen_at, ds.last_active_at, '1970-01-01') DESC, a.device_id ASC
+    `).all() as KnownDevice[];
   }
 }
