@@ -1,4 +1,7 @@
 import { getDatabase } from '../db/index.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('PlayerService');
 
 export interface Episode {
   id: string;
@@ -55,7 +58,7 @@ export class PlayerService {
     }
 
     // 2. If all episodes have been completed, reset the cycle and pick pure random
-    console.log(`[PlayerService] All episodes completed for profile ${profileId} on podcast ${podcastId}. Resetting cycle.`);
+    log.info('All episodes completed; resetting random cycle', { profileId, podcastId });
     
     // Clear the completed flags for this profile & podcast to start a fresh random cycle
     db.prepare(`
@@ -104,6 +107,12 @@ export class PlayerService {
             updated_at = CURRENT_TIMESTAMP
         WHERE profile_id = ?
       `).run(podcastId, inProgress.id, inProgress.last_offset_ms, profileId);
+      log.debug('setActivePodcast restored in-progress episode', {
+        profileId,
+        podcastId,
+        episodeId: inProgress.id,
+        offsetMs: inProgress.last_offset_ms,
+      });
     } else {
       db.prepare(`
         UPDATE playback_state
@@ -114,6 +123,7 @@ export class PlayerService {
             updated_at = CURRENT_TIMESTAMP
         WHERE profile_id = ?
       `).run(podcastId, profileId);
+      log.debug('setActivePodcast cleared current episode', { profileId, podcastId });
     }
   }
 
@@ -204,6 +214,14 @@ export class PlayerService {
     })();
 
     const state = this.getPlaybackState(profileId)!;
+    log.info('Started episode play', {
+      profileId,
+      podcastId,
+      episodeId: episode.id,
+      episodeTitle: episode.title,
+      deviceId: deviceId || null,
+      playMode,
+    });
     return { episode, state };
   }
 
@@ -259,6 +277,13 @@ export class PlayerService {
     startTx();
 
     const state = this.getPlaybackState(profileId)!;
+    log.info('Started random play', {
+      profileId,
+      podcastId,
+      episodeId: episode.id,
+      episodeTitle: episode.title,
+      deviceId: deviceId || null,
+    });
     return { episode, state };
   }
 
@@ -296,6 +321,7 @@ export class PlayerService {
         )
       `).run(offsetMs, completed ? 1 : 0, profileId, episodeId);
     })();
+    log.debug('Recorded playback progress', { profileId, episodeId, offsetMs, completed });
   }
 
   /**
@@ -309,6 +335,7 @@ export class PlayerService {
           played_at = CURRENT_TIMESTAMP
       WHERE profile_id = ? AND episode_id = ?
     `).run(profileId, episodeId);
+    log.debug('Marked episode completed', { profileId, episodeId });
   }
 
   /**

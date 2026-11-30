@@ -12,9 +12,19 @@ import { ProfileService, type Profile } from '../services/profileService.js';
 import { PodcastService, getCleanPodcastTitle, escapeSsml, type Podcast } from '../services/podcastService.js';
 import { PlayerService, type Episode } from '../services/playerService.js';
 import { InteractionModelService } from '../services/interactionModelService.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('AlexaSkill');
 
 function getDeviceId(handlerInput: HandlerInput): string {
-  return handlerInput.requestEnvelope.context?.System?.device?.deviceId || 'default-device';
+  const rawDeviceId = handlerInput.requestEnvelope.context?.System?.device?.deviceId;
+  if (!rawDeviceId) {
+    log.warn('Missing context.System.device.deviceId in request; falling back to default-device', {
+      requestType: getRequestType(handlerInput.requestEnvelope),
+    });
+    return 'default-device';
+  }
+  return rawDeviceId;
 }
 
 function makeAudioToken(profileId: string, episodeId: string): string {
@@ -41,6 +51,14 @@ function resolveUser(handlerInput: HandlerInput, spokenName?: string): Profile |
     sessionAttrs.profileId = profile.id;
     handlerInput.attributesManager.setSessionAttributes(sessionAttrs);
   }
+  log.debug('resolveUser result', {
+    deviceId,
+    spokenName: spokenName ?? null,
+    sessionProfileId: sessionProfileId ?? null,
+    resolvedProfileId: profile?.id ?? null,
+    resolvedProfileName: profile?.name ?? null,
+    defaultDeviceId: profile?.default_device_id ?? null,
+  });
   return profile;
 }
 
@@ -106,6 +124,17 @@ function buildProfileGreetingPrompt(profile: Profile, handlerInput: HandlerInput
   const isPrimary = profile.default_device_id === deviceId;
   const otherKids = ProfileService.getAllProfiles().filter(p => p.id !== profile.id).map(p => p.name).join(' or ');
   const sharedPrompt = !isPrimary && otherKids ? `If you're not ${profile.name}, say who is listening. ` : '';
+
+  log.debug('Building profile greeting', {
+    profileId: profile.id,
+    deviceId,
+    defaultDeviceId: profile.default_device_id ?? null,
+    isPrimary,
+    activePodcastId: state?.active_podcast_id ?? null,
+    currentEpisodeId: state?.current_episode_id ?? null,
+    offsetMs: state?.offset_ms ?? 0,
+    showCount,
+  });
 
   // 1. If child has a paused episode in progress
   if (state?.current_episode_id && state?.podcast_title && state.offset_ms > 0) {
@@ -990,6 +1019,13 @@ const LinkDeviceIntentHandler: RequestHandler = {
     }
 
     const deviceId = getDeviceId(handlerInput);
+    log.info('LinkDeviceIntentHandler: linking device to profile', {
+      spokenName,
+      profileId: profile.id,
+      profileName: profile.name,
+      previousDefaultDeviceId: profile.default_device_id ?? null,
+      newDeviceId: deviceId,
+    });
     ProfileService.setDefaultDevice(profile.id, deviceId);
     ProfileService.setActiveDeviceSession(deviceId, profile.id);
 
@@ -1012,11 +1048,20 @@ const IdentifyProfileIntentHandler: RequestHandler = {
   handle(handlerInput: HandlerInput): Response {
     const req = handlerInput.requestEnvelope.request;
     const spokenName = req.type === 'IntentRequest' ? req.intent.slots?.ProfileName?.value : undefined;
+    log.info('IdentifyProfileIntentHandler invoked', {
+      deviceId: getDeviceId(handlerInput),
+      spokenName: spokenName ?? null,
+    });
 
     // Cross-check: Did kid say a show name instead of a kid name? (e.g. "Snoop" or "Story Pirates")
     if (spokenName) {
       const matchedPodcast = PodcastService.findPodcastByQuery(spokenName);
       if (matchedPodcast) {
+        log.info('IdentifyProfileIntentHandler matched podcast instead of profile', {
+          spokenName,
+          podcastId: matchedPodcast.id,
+          podcastTitle: matchedPodcast.title,
+        });
         const profile = resolveUser(handlerInput);
         if (profile) {
           PlayerService.setActivePodcast(profile.id, matchedPodcast.id);
@@ -1068,14 +1113,21 @@ const PlaybackNearlyFinishedHandler: RequestHandler = {
     // Pick the next unplayed random episode
     const nextEpisode = PlayerService.selectNextRandomEpisode(profile.id, state.active_podcast_id);
     if (!nextEpisode) {
-      console.log(`[AudioPlayer] No further episodes available to queue for profile ${profile.id}.`);
+      log.info('AudioPlayer: no further episodes available to queue', { profileId: profile.id });
       return handlerInput.responseBuilder.getResponse();
     }
 
     const podcast = PodcastService.getPodcastById(state.active_podcast_id);
     const cleanTitle = escapeSsml(getCleanPodcastTitle(podcast?.title || state.podcast_title || 'podcast'));
     const nextToken = makeAudioToken(profile.id, nextEpisode.id);
-    console.log(`[AudioPlayer] Seamlessly queuing next random episode for ${profile.name}: "${nextEpisode.title}"`);
+    log.info('AudioPlayer: seamlessly queuing next random episode', {
+      profileId: profile.id,
+      profileName: profile.name,
+      episodeId: nextEpisode.id,
+      episodeTitle: nextEpisode.title,
+      previousToken: req.token,
+      nextToken,
+    });
 
     return handlerInput.responseBuilder
       .addAudioPlayerPlayDirective(
@@ -1149,7 +1201,12 @@ const PlaybackFailedHandler: RequestHandler = {
   },
   handle(handlerInput: HandlerInput): Response {
     const req = handlerInput.requestEnvelope.request as interfaces.audioplayer.PlaybackFailedRequest;
-    console.error('[AudioPlayer.PlaybackFailed]:', req.error?.message, 'Token:', req.token);
+    log.error('AudioPlayer.PlaybackFailed', {
+      errorType: req.error?.type,
+      errorMessage: req.error?.message,
+      token: req.token,
+      currentPlaybackState: req.currentPlaybackState,
+    });
     return handlerInput.responseBuilder.getResponse();
   },
 };
@@ -1271,7 +1328,11 @@ const SystemExceptionEncounteredHandler: RequestHandler = {
   },
   handle(handlerInput: HandlerInput): Response {
     const req = handlerInput.requestEnvelope.request as any;
-    console.error('[System.ExceptionEncountered]:', req?.error?.type, req?.error?.message);
+    log.error('System.ExceptionEncountered', {
+      errorType: req?.error?.type,
+      errorMessage: req?.error?.message,
+      cause: req?.cause,
+    });
     return handlerInput.responseBuilder.getResponse();
   },
 };
@@ -1306,6 +1367,12 @@ const SessionEndedRequestHandler: RequestHandler = {
     return getRequestType(handlerInput.requestEnvelope) === 'SessionEndedRequest';
   },
   handle(handlerInput: HandlerInput): Response {
+    const req = handlerInput.requestEnvelope.request as any;
+    log.info('SessionEndedRequest', {
+      reason: req?.reason,
+      error: req?.error,
+      deviceId: getDeviceId(handlerInput),
+    });
     return handlerInput.responseBuilder.getResponse();
   },
 };
@@ -1316,8 +1383,11 @@ const CustomSkillErrorHandler: AskErrorHandler = {
     return true;
   },
   handle(handlerInput: HandlerInput, error: Error): Response {
-    console.error('Alexa Skill Error:', error);
     const reqType = getRequestType(handlerInput.requestEnvelope) || '';
+    log.error(`Alexa Skill Error (${reqType}): ${error?.message || error}`, {
+      deviceId: getDeviceId(handlerInput),
+      stack: error?.stack,
+    });
     if (reqType.startsWith('AudioPlayer.') || reqType.startsWith('PlaybackController.') || reqType.startsWith('System.')) {
       return handlerInput.responseBuilder.getResponse();
     }

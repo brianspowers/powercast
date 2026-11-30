@@ -1,12 +1,17 @@
 import type { Request, Response, NextFunction } from 'express';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('ErrorHandler');
 
 export function errorHandler(
   err: any,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void {
-  console.error('Unhandled server error:', err);
+  log.error(`Unhandled server error on ${req.method} ${req.originalUrl}: ${err?.message || err}`, {
+    stack: err?.stack,
+  });
 
   const status = err.status || err.statusCode || 500;
   const message = err.message || 'Internal server error';

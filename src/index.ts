@@ -7,6 +7,9 @@ import { createManagementRouter } from './routes/management.js';
 import { createHealthRouter } from './routes/health.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { startFeedSyncScheduler, stopFeedSyncScheduler } from './services/feedScheduler.js';
+import { createLogger, getLogFilePath } from './utils/logger.js';
+
+const log = createLogger('Powercast');
 
 const app = express();
 
@@ -20,7 +23,7 @@ app.use(cors());
 app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
-    console.log(`[HTTP] ${req.method} ${req.originalUrl} -> ${res.statusCode} (${Date.now() - start}ms)`);
+    log.info(`${req.method} ${req.originalUrl} -> ${res.statusCode} (${Date.now() - start}ms)`);
   });
   next();
 });
@@ -50,10 +53,15 @@ app.use(errorHandler);
 
 // Start server
 const server = app.listen(config.port, () => {
-  console.log(`[Powercast] Server listening on port ${config.port} (env: ${config.nodeEnv})`);
-  console.log(`[Powercast] Health endpoint: http://localhost:${config.port}/health`);
-  console.log(`[Powercast] Alexa webhook:   http://localhost:${config.port}/api/alexa`);
-  console.log(`[Powercast] Management API:  http://localhost:${config.port}/api/manage`);
+  log.info(`Server listening on port ${config.port}`, {
+    env: config.nodeEnv,
+    logLevel: config.logLevel,
+    logToFile: config.logToFile,
+    logFile: config.logToFile ? getLogFilePath() : null,
+  });
+  log.info(`Health endpoint: http://localhost:${config.port}/health`);
+  log.info(`Alexa webhook:   http://localhost:${config.port}/api/alexa`);
+  log.info(`Management API:  http://localhost:${config.port}/api/manage`);
 
   // Start background automatic feed sync scheduler
   startFeedSyncScheduler();
@@ -61,11 +69,11 @@ const server = app.listen(config.port, () => {
 
 // Graceful shutdown
 function shutdown(signal: string) {
-  console.log(`\n[Powercast] Received ${signal}, closing server and database...`);
+  log.info(`Received ${signal}, closing server and database...`);
   stopFeedSyncScheduler();
   server.close(() => {
     closeDatabase();
-    console.log('[Powercast] Shutdown complete.');
+    log.info('Shutdown complete.');
     process.exit(0);
   });
 }

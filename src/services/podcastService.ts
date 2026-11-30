@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { XMLParser } from 'fast-xml-parser';
 import { getDatabase } from '../db/index.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('PodcastService');
 
 export interface Podcast {
   id: string;
@@ -307,7 +310,7 @@ export class PodcastService {
         totalEpisodes += result.addedOrUpdated;
         syncedPodcasts++;
       } catch (err: any) {
-        console.error(`[PodcastSync] Failed to sync '${podcast.title}' (${podcast.id}):`, err.message);
+        log.error(`Failed to sync '${podcast.title}' (${podcast.id}): ${err.message}`);
         errors.push({
           podcastId: podcast.id,
           title: podcast.title,

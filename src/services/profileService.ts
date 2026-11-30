@@ -1,4 +1,7 @@
 import { getDatabase } from '../db/index.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('ProfileService');
 
 export interface Profile {
   id: string;
@@ -28,16 +31,32 @@ export class ProfileService {
       `).get(normalized, normalized) as Profile | undefined;
 
       if (profile) {
+        log.debug('resolveProfile matched tier 1 (spokenName)', {
+          deviceId,
+          spokenName,
+          profileId: profile.id,
+          defaultDeviceId: profile.default_device_id ?? null,
+        });
         // Remember that this profile is now active on this device
         this.setActiveDeviceSession(deviceId, profile.id);
         return profile;
       }
+      log.debug('resolveProfile tier 1 (spokenName) had no match', { deviceId, spokenName });
     }
 
     // 2. Active session profile (e.g. kid identified themselves earlier in this conversation)
     if (sessionProfileId) {
       const profile = this.getProfileById(sessionProfileId);
-      if (profile) return profile;
+      if (profile) {
+        log.debug('resolveProfile matched tier 2 (sessionProfileId)', {
+          deviceId,
+          sessionProfileId,
+          profileId: profile.id,
+          defaultDeviceId: profile.default_device_id ?? null,
+        });
+        return profile;
+      }
+      log.warn('resolveProfile tier 2 (sessionProfileId) not found in DB', { deviceId, sessionProfileId });
     }
 
     // 3. Check if this device is assigned as a default primary device
@@ -47,6 +66,11 @@ export class ProfileService {
     `).get(deviceId) as Profile | undefined;
 
     if (primaryProfile) {
+      log.debug('resolveProfile matched tier 3 (default_device_id)', {
+        deviceId,
+        profileId: primaryProfile.id,
+        profileName: primaryProfile.name,
+      });
       return primaryProfile;
     }
 
@@ -60,8 +84,23 @@ export class ProfileService {
     `).get(deviceId) as Profile | undefined;
 
     if (session) {
+      log.debug('resolveProfile matched tier 4 (device_sessions <=30m)', {
+        deviceId,
+        profileId: session.id,
+        profileName: session.name,
+      });
       return session;
     }
+
+    const allBindings = db.prepare('SELECT id, name, default_device_id FROM profiles').all();
+    const recentSession = db.prepare('SELECT device_id, profile_id, last_active_at FROM device_sessions WHERE device_id = ?').get(deviceId);
+    log.info('resolveProfile returned null (no tier matched)', {
+      deviceId,
+      spokenName: spokenName ?? null,
+      sessionProfileId: sessionProfileId ?? null,
+      profileBindings: allBindings,
+      existingDeviceSession: recentSession ?? null,
+    });
 
     return null;
   }
@@ -78,6 +117,7 @@ export class ProfileService {
         profile_id = excluded.profile_id,
         last_active_at = CURRENT_TIMESTAMP
     `).run(deviceId, profileId);
+    log.debug('Updated device_sessions', { deviceId, profileId });
   }
 
   /**
@@ -85,8 +125,10 @@ export class ProfileService {
    */
   static setDefaultDevice(profileId: string, deviceId: string | null): void {
     const db = getDatabase();
+    let clearedProfiles: Array<{ id: string; name: string }> = [];
     db.transaction(() => {
       if (deviceId) {
+        clearedProfiles = db.prepare('SELECT id, name FROM profiles WHERE default_device_id = ? AND id != ?').all(deviceId, profileId) as Array<{ id: string; name: string }>;
         // Clear this deviceId if it was assigned to another profile
         db.prepare('UPDATE profiles SET default_device_id = NULL WHERE default_device_id = ?').run(deviceId);
       }
@@ -96,6 +138,11 @@ export class ProfileService {
         WHERE id = ?
       `).run(deviceId, profileId);
     })();
+    log.info('Updated profile default_device_id', {
+      profileId,
+      deviceId,
+      clearedFromProfiles: clearedProfiles.length ? clearedProfiles : undefined,
+    });
   }
 
   static getProfileById(profileId: string): Profile | null {

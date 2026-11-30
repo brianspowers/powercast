@@ -11,6 +11,13 @@ export const config = {
   // Database configuration
   databasePath: path.resolve(process.env.DATABASE_PATH || './data/powercast.db'),
 
+  // Logging configuration
+  logLevel: (process.env.LOG_LEVEL || 'debug').toLowerCase() as 'debug' | 'info' | 'warn' | 'error',
+  logToFile: process.env.LOG_TO_FILE !== 'false',
+  logDir: path.resolve(
+    process.env.LOG_DIR || path.join(path.dirname(path.resolve(process.env.DATABASE_PATH || './data/powercast.db')), 'logs')
+  ),
+
   // Access control for management / companion endpoints
   adminApiKey: process.env.ADMIN_API_KEY || 'dev-secret-change-in-production',
 

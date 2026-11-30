@@ -4,7 +4,7 @@ services:
   # Expose via standard reverse proxy (Port 443 HTTPS) for Alexa
   # ============================================================
   powercast-api:
-    image: ${IMAGE_NAME:-powercast}:latest
+    image: ghcr.io/brianspowers/powercast:latest
     container_name: powercast-api
     restart: unless-stopped
     command: ["node", "dist/index.js"]
@@ -33,7 +33,7 @@ services:
   # e.g. manage.yourdomain.com protected by Cloudflare Access
   # ============================================================
   powercast-admin:
-    image: ${IMAGE_NAME:-powercast}:latest
+    image: ghcr.io/brianspowers/powercast:latest
     container_name: powercast-admin
     restart: unless-stopped
     command: ["node", "dist/admin/index.js"]

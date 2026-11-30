@@ -5,6 +5,9 @@ import { ProfileService } from '../services/profileService.js';
 import { PodcastService } from '../services/podcastService.js';
 import { PlayerService } from '../services/playerService.js';
 import { InteractionModelService } from '../services/interactionModelService.js';
+import { createLogger, readRecentLogs } from '../utils/logger.js';
+
+const log = createLogger('Management');
 
 function getParam(param: string | string[] | undefined): string {
   if (Array.isArray(param)) return param[0];
@@ -67,6 +70,12 @@ export function createManagementRouter(): Router {
       return;
     }
 
+    log.info(`Management API: assigning device to profile`, {
+      profileId,
+      profileName: profile.name,
+      previousDefaultDeviceId: profile.default_device_id ?? null,
+      newDeviceId: device_id || null,
+    });
     ProfileService.setDefaultDevice(profileId, device_id || null);
     res.json({ message: `Assigned device '${device_id}' to profile '${profile.name}'` });
   });
@@ -145,7 +154,7 @@ export function createManagementRouter(): Router {
     try {
       InteractionModelService.saveInteractionModelFile();
     } catch (modelErr) {
-      console.warn('[Management] Failed to update interaction model file on disk:', modelErr);
+      log.warn('Failed to update interaction model file on disk', { error: String(modelErr) });
     }
     res.status(201).json({ message: 'Podcast added', id: saved.id });
   });
@@ -162,7 +171,7 @@ export function createManagementRouter(): Router {
     try {
       InteractionModelService.saveInteractionModelFile();
     } catch (modelErr) {
-      console.warn('[Management] Failed to update interaction model file on disk:', modelErr);
+      log.warn('Failed to update interaction model file on disk', { error: String(modelErr) });
     }
 
     res.json({ message: `Podcast '${podcastId}' deleted successfully` });
@@ -191,8 +200,21 @@ export function createManagementRouter(): Router {
       const summary = await PodcastService.syncAllActivePodcasts();
       res.json({ message: 'Bulk sync complete', ...summary });
     } catch (err: any) {
+      log.error(`Bulk sync failed: ${err.message}`);
       res.status(500).json({ error: 'BulkSyncFailed', message: err.message });
     }
+  });
+
+  /**
+   * GET /api/manage/logs
+   * Retrieve recent server logs (query: ?lines=200&level=debug|info|warn|error)
+   */
+  router.get('/logs', (req: Request, res: Response) => {
+    const linesParam = typeof req.query.lines === 'string' ? parseInt(req.query.lines, 10) : 200;
+    const maxLines = Number.isFinite(linesParam) ? linesParam : 200;
+    const levelFilter = typeof req.query.level === 'string' ? req.query.level : undefined;
+    const result = readRecentLogs(maxLines, levelFilter);
+    res.json(result);
   });
 
   return router;
