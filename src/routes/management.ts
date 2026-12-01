@@ -168,6 +168,77 @@ export function createManagementRouter(): Router {
   });
 
   /**
+   * POST /api/manage/profiles/:id/playback/clear
+   * Clears the current active episode and resets status to stopped
+   */
+  router.post('/profiles/:id/playback/clear', (req: Request, res: Response) => {
+    const profileId = getParam(req.params.id);
+    const clearShow = Boolean(req.body?.clear_show);
+
+    const profile = ProfileService.getProfileById(profileId);
+    if (!profile) {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+
+    if (clearShow) {
+      db.prepare(`
+        UPDATE playback_state
+        SET current_episode_id = NULL,
+            active_podcast_id = NULL,
+            offset_ms = 0,
+            status = 'stopped',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE profile_id = ?
+      `).run(profileId);
+    } else {
+      db.prepare(`
+        UPDATE playback_state
+        SET current_episode_id = NULL,
+            offset_ms = 0,
+            status = 'stopped',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE profile_id = ?
+      `).run(profileId);
+    }
+
+    log.info('Management API: cleared playback state', { profileId, clearShow });
+    res.json({ message: 'Playback state cleared', profile_id: profileId });
+  });
+
+  /**
+   * GET /api/manage/profiles/:id/history
+   * Recent listening history for a profile
+   */
+  router.get('/profiles/:id/history', (req: Request, res: Response) => {
+    const profileId = getParam(req.params.id);
+    const limitParam = typeof req.query.limit === 'string' ? parseInt(req.query.limit, 10) : 10;
+    const limit = Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 50) : 10;
+
+    const history = db.prepare(`
+      SELECT
+        h.id,
+        h.episode_id,
+        h.last_offset_ms,
+        h.completed,
+        h.played_at,
+        e.title as episode_title,
+        e.duration_seconds,
+        e.podcast_id,
+        p.title as podcast_title,
+        p.image_url as podcast_image_url
+      FROM history h
+      JOIN episodes e ON h.episode_id = e.id
+      JOIN podcasts p ON e.podcast_id = p.id
+      WHERE h.profile_id = ?
+      ORDER BY h.played_at DESC, h.id DESC
+      LIMIT ?
+    `).all(profileId, limit);
+
+    res.json({ history });
+  });
+
+  /**
    * POST /api/manage/profiles/:id/random-play
    * Start a random play session on a specific podcast for a profile
    */
@@ -193,7 +264,14 @@ export function createManagementRouter(): Router {
    * GET /api/manage/podcasts
    */
   router.get('/podcasts', (_req: Request, res: Response) => {
-    const podcasts = PodcastService.listPodcasts();
+    const podcasts = db.prepare(`
+      SELECT p.*, COUNT(e.id) as episode_count
+      FROM podcasts p
+      LEFT JOIN episodes e ON e.podcast_id = p.id
+      WHERE p.is_active = 1
+      GROUP BY p.id
+      ORDER BY p.title ASC
+    `).all();
     res.json({ podcasts });
   });
 

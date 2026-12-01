@@ -3,160 +3,185 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Powercast | Family Podcast Manager</title>
+  <title>Powercast | Companion Manager</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
     [x-cloak] { display: none !important; }
+    .tab-btn[aria-selected="true"] {
+      background-color: rgba(139, 92, 246, 0.16);
+      color: #e9d5ff;
+      border-color: rgba(168, 85, 247, 0.45);
+    }
   </style>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen font-sans pb-16 selection:bg-purple-500 selection:text-white">
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans pb-16 selection:bg-purple-500 selection:text-white">
 
-  <!-- Navigation Bar -->
-  <header class="bg-slate-800/80 backdrop-blur sticky top-0 z-50 border-b border-slate-700 px-4 py-3">
-    <div class="max-w-4xl mx-auto flex items-center justify-between">
+  <!-- Navigation Header -->
+  <header class="bg-slate-900/90 backdrop-blur sticky top-0 z-40 border-b border-slate-800">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-purple-500/20">
           <i class="fa-solid fa-podcast text-white text-lg"></i>
         </div>
         <div>
-          <h1 class="font-bold text-lg leading-tight tracking-tight">Powercast</h1>
-          <p class="text-xs text-slate-400">Companion Management</p>
+          <h1 class="font-bold text-lg leading-tight tracking-tight text-white">Powercast</h1>
+          <p class="text-[11px] text-slate-400">Alexa Family Podcast Manager</p>
         </div>
       </div>
-      <div class="flex items-center gap-3">
+
+      <div class="flex items-center gap-2">
         <span id="backendStatus" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
           Connected
         </span>
-        <button onclick="loadAllData()" class="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 hover:text-white transition" title="Refresh">
-          <i class="fa-solid fa-rotate text-sm" id="refreshIcon"></i>
+
+        <button id="liveToggleBtn" onclick="toggleLiveRefresh()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition" title="Toggle background auto-refresh">
+          <span id="liveDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          <span id="liveLabel">Live: On</span>
+        </button>
+
+        <button onclick="loadAllData({ manual: true })" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition" title="Refresh Now">
+          <i class="fa-solid fa-rotate text-xs" id="refreshIcon"></i>
         </button>
       </div>
+    </div>
+
+    <!-- Section Tabs -->
+    <div class="max-w-4xl mx-auto px-4 pb-2.5 flex items-center gap-2 overflow-x-auto">
+      <button class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/70 transition flex items-center gap-1.5 whitespace-nowrap" data-tab="listeners" onclick="switchTab('listeners')">
+        <i class="fa-solid fa-headphones text-[11px]"></i>
+        <span>Listeners</span>
+      </button>
+      <button class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/70 transition flex items-center gap-1.5 whitespace-nowrap" data-tab="podcasts" onclick="switchTab('podcasts')">
+        <i class="fa-solid fa-layer-group text-[11px]"></i>
+        <span>Podcasts</span>
+        <span id="podcastsCountBadge" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-800 text-slate-300">0</span>
+      </button>
+      <button class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/70 transition flex items-center gap-1.5 whitespace-nowrap" data-tab="devices" onclick="switchTab('devices')">
+        <i class="fa-solid fa-satellite-dish text-[11px]"></i>
+        <span>Echo Devices</span>
+        <span id="devicesCountBadge" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-800 text-slate-300">0</span>
+      </button>
+      <button class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/70 transition flex items-center gap-1.5 whitespace-nowrap" data-tab="logs" onclick="switchTab('logs')">
+        <i class="fa-solid fa-terminal text-[11px]"></i>
+        <span>Logs</span>
+      </button>
     </div>
   </header>
 
   <!-- Main Container -->
-  <main class="max-w-4xl mx-auto px-4 mt-6 space-y-8">
+  <main class="max-w-4xl mx-auto px-4 mt-6">
 
-    <!-- Profile Selector Tabs -->
-    <section>
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Listener Profiles</h2>
-      </div>
-      <div class="grid grid-cols-2 gap-3" id="profileTabs">
-        <!-- Rendered dynamically -->
-      </div>
-    </section>
-
-    <!-- Active Profile Playback & Quick Controls -->
-    <section id="playbackSection" class="bg-slate-800 border border-slate-700/80 rounded-2xl p-5 shadow-xl relative overflow-hidden">
-      <!-- Loading skeleton placeholder -->
-      <div id="playbackLoading" class="animate-pulse space-y-4">
-        <div class="h-4 bg-slate-700 rounded w-1/3"></div>
-        <div class="h-10 bg-slate-700 rounded"></div>
+    <!-- ==================== TAB: LISTENERS ==================== -->
+    <section id="tab-listeners" class="space-y-6">
+      <!-- Profile Selector Cards -->
+      <div>
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Listener Profiles</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="profileTabs">
+          <!-- Rendered dynamically -->
+        </div>
       </div>
 
-      <div id="playbackContent" class="hidden space-y-6">
-        <!-- Profile Header & Badge -->
-        <div class="flex items-center justify-between border-b border-slate-700 pb-4">
-          <div class="flex items-center gap-3">
-            <div id="profileAvatar" class="w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-lg shadow-inner"></div>
-            <div>
-              <h3 id="currentProfileName" class="text-xl font-bold text-white">Nora</h3>
-              <p id="currentDeviceLabel" class="text-xs text-slate-400 flex items-center gap-1.5">
-                <i class="fa-solid fa-satellite-dish"></i>
-                <span>No primary Echo assigned</span>
-              </p>
-            </div>
-          </div>
-          <span id="playbackStatusBadge" class="px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase">
-            Idle
-          </span>
+      <!-- Active Listener Playback & State -->
+      <div id="playbackSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div id="playbackLoading" class="animate-pulse space-y-4">
+          <div class="h-4 bg-slate-800 rounded w-1/3"></div>
+          <div class="h-20 bg-slate-800 rounded"></div>
         </div>
 
-        <!-- Now Playing Card -->
-        <div id="nowPlayingCard" class="bg-slate-900/60 rounded-xl p-4 border border-slate-700/50 space-y-3">
-          <div class="flex items-start justify-between gap-3">
-            <div class="space-y-1">
-              <span id="nowPlayingPodcast" class="text-xs font-semibold text-purple-400 uppercase tracking-wide">No active show</span>
-              <h4 id="nowPlayingTitle" class="text-base font-semibold text-white line-clamp-2">Not currently playing</h4>
-            </div>
-            <i class="fa-solid fa-compact-disc text-2xl text-slate-600 animate-spin" id="discIcon" style="animation-duration: 4s;"></i>
-          </div>
-
-          <!-- Progress Bar -->
-          <div class="space-y-1.5 pt-2">
-            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-              <div id="progressBar" class="bg-gradient-to-r from-purple-500 to-indigo-500 h-full w-0 transition-all duration-300"></div>
-            </div>
-            <div class="flex justify-between text-xs text-slate-400 font-mono">
-              <span id="currentOffset">00:00</span>
-              <span id="totalDuration">00:00</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Quick Controls Grid -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <!-- Random Play Action -->
-          <div class="bg-slate-900/40 rounded-xl p-4 border border-slate-700/40 space-y-3">
-            <div class="flex items-center gap-2 text-sm font-semibold text-slate-200">
-              <i class="fa-solid fa-shuffle text-purple-400"></i>
-              <span>Play Random Episode</span>
-            </div>
-            <p class="text-xs text-slate-400">Picks an unplayed episode from the selected podcast without repeating.</p>
-            <div class="space-y-2">
-              <select id="randomPodcastSelect" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
-                <option value="">-- Choose a Podcast --</option>
-              </select>
-              <button onclick="triggerRandomPlay()" class="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-medium py-2 px-4 rounded-lg text-sm shadow-lg shadow-purple-600/20 transition flex items-center justify-center gap-2">
-                <i class="fa-solid fa-play text-xs"></i>
-                <span>Start Random Episode</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Session & Hardware Management -->
-          <div class="bg-slate-900/40 rounded-xl p-4 border border-slate-700/40 space-y-3 flex flex-col justify-between">
-            <div class="space-y-2">
-              <div class="flex items-center gap-2 text-sm font-semibold text-slate-200">
-                <i class="fa-solid fa-sliders text-indigo-400"></i>
-                <span>Controls & Device</span>
+        <div id="playbackContent" class="hidden space-y-5">
+          <!-- Profile Header -->
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+            <div class="flex items-center gap-3">
+              <div id="profileAvatar" class="w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-lg shadow-inner"></div>
+              <div>
+                <h3 id="currentProfileName" class="text-xl font-bold text-white">Listener</h3>
+                <div id="currentDeviceLabel" class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
+                  <!-- Populated dynamically -->
+                </div>
               </div>
-              <button onclick="resetPlayback()" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm py-2 px-3 rounded-lg transition flex items-center justify-center gap-2">
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="playModeBadge" class="hidden px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700 capitalize"></span>
+              <span id="playbackStatusBadge" class="px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase">Idle</span>
+            </div>
+          </div>
+
+          <!-- Now Playing / Saved State Card -->
+          <div class="bg-slate-950/70 rounded-xl p-4 border border-slate-800 space-y-3">
+            <div class="flex items-start gap-3.5">
+              <div id="nowPlayingArtwork" class="w-14 h-14 rounded-xl bg-slate-800 flex-shrink-0 overflow-hidden flex items-center justify-center text-slate-600 border border-slate-700/60">
+                <i class="fa-solid fa-podcast text-xl"></i>
+              </div>
+              <div class="min-w-0 flex-1 space-y-1">
+                <span id="nowPlayingPodcast" class="text-xs font-semibold text-purple-400 uppercase tracking-wide block truncate">No active show</span>
+                <h4 id="nowPlayingTitle" class="text-base font-semibold text-white line-clamp-2">Nothing currently queued</h4>
+              </div>
+              <i class="fa-solid fa-compact-disc text-2xl text-slate-600 flex-shrink-0" id="discIcon" style="animation-duration: 4s;"></i>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="space-y-1.5 pt-1">
+              <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                <div id="progressBar" class="bg-gradient-to-r from-purple-500 to-indigo-500 h-full w-0 transition-all duration-300"></div>
+              </div>
+              <div class="flex justify-between text-xs text-slate-400 font-mono">
+                <span id="currentOffset">00:00</span>
+                <span id="totalDuration">--:--</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- State Actions & Alexa Note -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <p class="text-xs text-slate-400 flex items-center gap-1.5">
+              <i class="fa-solid fa-circle-info text-slate-500"></i>
+              <span>Audio plays via voice on Echo. Use these controls to reset or clear saved progress.</span>
+            </p>
+            <div class="flex items-center gap-2 flex-shrink-0" id="playbackActions">
+              <button id="resetOffsetBtn" onclick="resetPlayback()" class="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none text-slate-200 text-xs font-medium py-2 px-3 rounded-lg border border-slate-700 transition flex items-center gap-1.5">
                 <i class="fa-solid fa-backward-step"></i>
-                <span>Reset Progress to 0:00</span>
+                <span>Reset to 0:00</span>
               </button>
-            </div>
-
-            <div class="pt-2 border-t border-slate-800 space-y-1.5">
-              <label class="text-xs text-slate-400 font-medium block">Default Echo Device ID:</label>
-              <div class="flex gap-2">
-                <input type="text" id="deviceIdInput" placeholder="amzn1.ask.device.xxxxx" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-indigo-500 font-mono">
-                <button onclick="saveDeviceId()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition">
-                  Save
-                </button>
-              </div>
+              <button id="clearEpisodeBtn" onclick="clearPlayback()" class="bg-slate-800 hover:bg-rose-950/60 hover:text-rose-200 hover:border-rose-800/60 disabled:opacity-40 disabled:pointer-events-none text-slate-300 text-xs font-medium py-2 px-3 rounded-lg border border-slate-700 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-eraser"></i>
+                <span>Clear Episode</span>
+              </button>
             </div>
           </div>
         </div>
+      </div>
 
+      <!-- Recent Listening History -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-clock-rotate-left text-indigo-400 text-xs"></i>
+              <span>Recent Listening History</span>
+            </h3>
+            <p class="text-xs text-slate-400">Latest episodes started or finished by <span id="historyProfileName">this listener</span></p>
+          </div>
+        </div>
+        <div id="historyList" class="space-y-2">
+          <p class="text-xs text-slate-500">Loading history...</p>
+        </div>
       </div>
     </section>
 
-    <!-- Podcasts Library Management -->
-    <section class="space-y-4">
-      <div class="flex items-center justify-between">
+    <!-- ==================== TAB: PODCASTS ==================== -->
+    <section id="tab-podcasts" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-lg font-bold text-white flex items-center gap-2">
             <i class="fa-solid fa-layer-group text-purple-400 text-base"></i>
             <span>Curated Podcasts</span>
           </h2>
-          <p class="text-xs text-slate-400">Available shows for voice commands and random play</p>
+          <p class="text-xs text-slate-400">Shows available for Alexa voice commands</p>
         </div>
         <div class="flex items-center gap-2">
-          <button onclick="syncAllPodcasts(this)" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold py-2 px-3.5 rounded-xl transition flex items-center gap-1.5" title="Sync All Podcasts">
+          <button onclick="syncAllPodcasts(this)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-2 px-3.5 rounded-xl border border-slate-700 transition flex items-center gap-1.5" title="Sync All Podcasts">
             <i class="fa-solid fa-arrows-rotate text-xs"></i>
             <span>Sync All</span>
           </button>
@@ -167,26 +192,32 @@
         </div>
       </div>
 
-      <!-- Podcast Cards Grid -->
       <div id="podcastsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <!-- Rendered dynamically -->
       </div>
     </section>
 
-    <!-- Echo Devices & Home Assignment -->
-    <section class="space-y-4">
-      <div class="flex items-center justify-between">
+    <!-- ==================== TAB: ECHO DEVICES ==================== -->
+    <section id="tab-devices" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-lg font-bold text-white flex items-center gap-2">
             <i class="fa-solid fa-satellite-dish text-indigo-400 text-base"></i>
             <span>Echo Devices &amp; Home Assignment</span>
           </h2>
-          <p class="text-xs text-slate-400">Echoes that have talked to Powercast appear here automatically. Assign each room's "home" Echo or clear shared sessions.</p>
+          <p class="text-xs text-slate-400">Devices appear automatically after talking to Powercast.</p>
         </div>
-        <button onclick="loadDevices()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold py-2 px-3.5 rounded-xl transition flex items-center gap-1.5" title="Refresh Devices">
+        <button onclick="loadDevices({ forceRender: true })" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-2 px-3.5 rounded-xl border border-slate-700 transition flex items-center gap-1.5">
           <i class="fa-solid fa-arrows-rotate text-xs"></i>
           <span>Refresh</span>
         </button>
+      </div>
+
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 text-xs text-slate-300 flex items-start gap-2.5">
+        <i class="fa-solid fa-circle-info text-indigo-400 mt-0.5"></i>
+        <div class="space-y-1">
+          <p><strong>How Alexa picks a listener:</strong> If an Echo is assigned as a <strong>Home Echo</strong> (e.g., Nora's bedroom), Powercast greets her automatically. On <strong>Shared Echoes</strong>, Powercast remembers who spoke for 30 minutes or asks <em>"Who is listening?"</em></p>
+        </div>
       </div>
 
       <div id="devicesList" class="space-y-3">
@@ -194,8 +225,8 @@
       </div>
     </section>
 
-    <!-- Server Logs Viewer -->
-    <section class="space-y-4">
+    <!-- ==================== TAB: LOGS ==================== -->
+    <section id="tab-logs" class="hidden space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-lg font-bold text-white flex items-center gap-2">
@@ -205,36 +236,32 @@
           <p class="text-xs text-slate-400" id="logsFileLabel">Recent logs from powercast.log</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <input type="text" id="logSearchInput" oninput="renderLogs()" placeholder="Filter (e.g. resolveProfile, Nora)..." class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 w-44 sm:w-52">
-          <select id="logLevelSelect" onchange="loadLogs()" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+          <input type="text" id="logSearchInput" oninput="renderLogs({ preserveScroll: true })" placeholder="Filter (e.g. Nora, resolveProfile)..." class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 w-44 sm:w-52">
+          <select id="logLevelSelect" onchange="loadLogs()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
             <option value="">All Levels</option>
             <option value="debug">DEBUG</option>
             <option value="info">INFO</option>
             <option value="warn">WARN</option>
             <option value="error">ERROR</option>
           </select>
-          <select id="logLinesSelect" onchange="loadLogs()" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+          <select id="logLinesSelect" onchange="loadLogs()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
             <option value="100">100 lines</option>
             <option value="250" selected>250 lines</option>
             <option value="500">500 lines</option>
             <option value="1000">1000 lines</option>
           </select>
-          <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 cursor-pointer select-none">
-            <input type="checkbox" id="logAutoRefresh" class="accent-emerald-500">
-            <span>Auto</span>
-          </label>
-          <button onclick="copyVisibleLogs()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold py-1.5 px-3 rounded-lg transition flex items-center gap-1.5" title="Copy visible logs">
+          <button onclick="copyVisibleLogs()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-1.5 px-3 rounded-lg border border-slate-700 transition flex items-center gap-1.5">
             <i class="fa-regular fa-copy text-xs"></i>
             <span>Copy</span>
           </button>
-          <button onclick="loadLogs()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-1.5 px-3 rounded-lg transition flex items-center gap-1.5" title="Refresh Logs">
+          <button onclick="loadLogs()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-1.5 px-3 rounded-lg transition flex items-center gap-1.5">
             <i class="fa-solid fa-rotate text-xs"></i>
             <span>Refresh</span>
           </button>
         </div>
       </div>
 
-      <div class="bg-slate-950 border border-slate-700/80 rounded-xl p-3 font-mono text-[11px] leading-relaxed max-h-96 overflow-y-auto space-y-0.5" id="logsViewer">
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-[11px] leading-relaxed max-h-[32rem] overflow-y-auto space-y-0.5" id="logsViewer">
         <p class="text-slate-500">Loading logs...</p>
       </div>
     </section>
@@ -243,8 +270,8 @@
 
   <!-- Add Podcast Modal -->
   <div id="addPodcastModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-slate-800 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
-      <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <h3 class="font-bold text-base text-white">Add New Podcast Feed</h3>
         <button onclick="toggleAddPodcastModal(false)" class="text-slate-400 hover:text-white">
           <i class="fa-solid fa-xmark text-lg"></i>
@@ -253,23 +280,23 @@
 
       <form id="addPodcastForm" onsubmit="handleAddPodcast(event)" class="space-y-3">
         <div>
-          <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Unique ID / Slug</label>
-          <input type="text" id="podcastId" required placeholder="e.g. smash-boom-best" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
+          <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Podcast Title</label>
+          <input type="text" id="podcastTitle" required oninput="autoFillSlug()" placeholder="e.g. Smash Boom Best" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
         </div>
         <div>
-          <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Podcast Title</label>
-          <input type="text" id="podcastTitle" required placeholder="e.g. Smash Boom Best" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
+          <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Unique ID / Slug</label>
+          <input type="text" id="podcastId" required oninput="markSlugEdited()" placeholder="e.g. smash-boom-best" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 font-mono focus:outline-none focus:border-purple-500">
         </div>
         <div>
           <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">RSS Feed URL</label>
-          <input type="url" id="podcastFeedUrl" required placeholder="https://feeds.megaphone.fm/..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
+          <input type="url" id="podcastFeedUrl" required placeholder="https://feeds.megaphone.fm/..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
         </div>
         <div>
           <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Cover Image URL (Optional)</label>
-          <input type="url" id="podcastImageUrl" placeholder="https://..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
+          <input type="url" id="podcastImageUrl" placeholder="https://... (auto-detected from feed if blank)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-purple-500">
         </div>
         <div class="pt-3 flex gap-2">
-          <button type="button" onclick="toggleAddPodcastModal(false)" class="w-1/2 bg-slate-700 hover:bg-slate-600 text-slate-300 py-2 rounded-lg text-sm font-medium transition">
+          <button type="button" onclick="toggleAddPodcastModal(false)" class="w-1/2 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2 rounded-lg text-sm font-medium transition">
             Cancel
           </button>
           <button type="submit" id="addPodcastSubmitBtn" class="w-1/2 bg-purple-600 hover:bg-purple-500 text-white py-2 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2">
@@ -280,20 +307,55 @@
     </div>
   </div>
 
+  <!-- Delete Podcast Confirmation Modal -->
+  <div id="deletePodcastModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center gap-3 text-rose-400">
+        <div class="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center flex-shrink-0">
+          <i class="fa-solid fa-trash-can"></i>
+        </div>
+        <div>
+          <h3 class="font-bold text-base text-white">Remove Podcast?</h3>
+          <p class="text-xs text-slate-400">This removes the show and its synced episodes.</p>
+        </div>
+      </div>
+      <p class="text-sm text-slate-300">Are you sure you want to delete <strong id="deletePodcastTitle" class="text-white"></strong>?</p>
+      <div class="flex gap-2 pt-2">
+        <button type="button" onclick="closeDeleteModal()" class="w-1/2 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2 rounded-lg text-sm font-medium transition">
+          Cancel
+        </button>
+        <button type="button" id="confirmDeleteBtn" onclick="confirmDeletePodcast()" class="w-1/2 bg-rose-600 hover:bg-rose-500 text-white py-2 rounded-lg text-sm font-semibold transition">
+          Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
   <!-- Frontend Logic -->
   <script>
+    const AUTO_REFRESH_MS = 12000;
+
     let state = {
+      activeTab: 'listeners',
+      liveRefresh: true,
       profiles: [],
       podcasts: [],
       devices: [],
+      historyByProfile: {},
       logs: [],
       logFilePath: '',
       logTotalLines: 0,
-      activeProfileId: 'nora'
+      activeProfileId: 'nora',
+      dirtyDeviceLabels: {}, // device_id -> unsaved label string
+      pendingDeletePodcast: null,
+      slugManuallyEdited: false,
+      isLoading: false,
     };
+
+    let autoRefreshTimer = null;
 
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
@@ -315,7 +377,7 @@
       };
 
       toast.className = `${bgColors[type]} px-4 py-2.5 rounded-xl text-xs font-medium shadow-2xl flex items-center gap-2 pointer-events-auto transition-all duration-300 transform translate-y-4 opacity-0`;
-      toast.innerHTML = `<span>${message}</span>`;
+      toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
       container.appendChild(toast);
 
       requestAnimationFrame(() => {
@@ -330,9 +392,35 @@
 
     function formatTime(seconds) {
       if (!seconds || isNaN(seconds)) return '00:00';
-      const m = Math.floor(seconds / 60);
+      const h = Math.floor(seconds / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
       const s = Math.floor(seconds % 60);
+      if (h > 0) {
+        return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+      }
       return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    }
+
+    function formatRelativeTime(dateString) {
+      if (!dateString) return 'Never';
+      const date = new Date(dateString.includes('T') ? dateString : dateString.replace(' ', 'T') + 'Z');
+      const diffSec = Math.floor((Date.now() - date.getTime()) / 1000);
+      if (isNaN(diffSec) || diffSec < 0) return 'Just now';
+      if (diffSec < 60) return 'Just now';
+      if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+      return `${Math.floor(diffSec / 86400)}d ago`;
+    }
+
+    function setConnectionStatus(connected) {
+      const el = document.getElementById('backendStatus');
+      if (connected) {
+        el.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Connected';
+        el.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+      } else {
+        el.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> Offline';
+        el.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-500/10 text-rose-400 border border-rose-500/20';
+      }
     }
 
     async function fetchProxy(endpoint, options = {}) {
@@ -346,22 +434,84 @@
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({ message: res.statusText }));
-          throw new Error(err.message || 'Request failed');
+          throw new Error(err.message || err.error || 'Request failed');
         }
         return await res.json();
       } catch (err) {
-        document.getElementById('backendStatus').innerHTML = `
-          <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
-          Offline
-        `;
-        document.getElementById('backendStatus').className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-500/10 text-rose-400 border border-rose-500/20';
+        setConnectionStatus(false);
         throw err;
       }
     }
 
-    async function loadAllData() {
+    // --- Tab Navigation ---
+    function switchTab(tabName) {
+      const validTabs = ['listeners', 'podcasts', 'devices', 'logs'];
+      if (!validTabs.includes(tabName)) tabName = 'listeners';
+      state.activeTab = tabName;
+      if (window.location.hash !== `#${tabName}`) {
+        history.replaceState(null, '', `#${tabName}`);
+      }
+
+      validTabs.forEach(t => {
+        const section = document.getElementById(`tab-${t}`);
+        if (section) section.classList.toggle('hidden', t !== tabName);
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.setAttribute('aria-selected', btn.dataset.tab === tabName ? 'true' : 'false');
+      });
+
+      if (tabName === 'logs' && state.logs.length === 0) {
+        loadLogs();
+      }
+    }
+
+    // --- Live Refresh Management ---
+    function isUserEditingIn(containerId) {
+      const container = document.getElementById(containerId);
+      if (!container) return false;
+      const active = document.activeElement;
+      if (active && container.contains(active) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName)) {
+        return true;
+      }
+      return false;
+    }
+
+    function toggleLiveRefresh() {
+      state.liveRefresh = !state.liveRefresh;
+      const dot = document.getElementById('liveDot');
+      const label = document.getElementById('liveLabel');
+      if (state.liveRefresh) {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+        label.innerText = 'Live: On';
+        loadAllData();
+      } else {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-slate-500';
+        label.innerText = 'Live: Off';
+      }
+    }
+
+    function startAutoRefreshLoop() {
+      if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+      autoRefreshTimer = setInterval(() => {
+        if (!state.liveRefresh || document.hidden) return;
+        loadAllData({ background: true });
+      }, AUTO_REFRESH_MS);
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.liveRefresh) {
+        loadAllData({ background: true });
+      }
+    });
+
+    // --- Core Data Loading ---
+    async function loadAllData({ manual = false, background = false } = {}) {
+      if (state.isLoading) return;
+      state.isLoading = true;
+
       const icon = document.getElementById('refreshIcon');
-      icon.classList.add('animate-spin');
+      if (manual) icon.classList.add('animate-spin');
 
       try {
         const [profilesRes, podcastsRes, devicesRes] = await Promise.all([
@@ -374,54 +524,112 @@
         state.podcasts = podcastsRes.podcasts || [];
         state.devices = devicesRes.devices || [];
 
-        document.getElementById('backendStatus').innerHTML = `
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-          Connected
-        `;
-        document.getElementById('backendStatus').className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+        if (!state.profiles.some(p => p.id === state.activeProfileId) && state.profiles.length > 0) {
+          state.activeProfileId = state.profiles[0].id;
+        }
+
+        setConnectionStatus(true);
+
+        document.getElementById('podcastsCountBadge').innerText = state.podcasts.length;
+        document.getElementById('devicesCountBadge').innerText = state.devices.length;
 
         renderProfileTabs();
         renderActiveProfile();
         renderPodcastsGrid();
-        renderPodcastSelect();
-        renderDevicesList();
 
-        if (document.getElementById('logAutoRefresh')?.checked || state.logs.length === 0) {
-          loadLogs();
+        // Never clobber device nickname inputs or open dropdowns during background refresh
+        const hasDirtyDevices = Object.keys(state.dirtyDeviceLabels).length > 0;
+        if (!background || (!isUserEditingIn('devicesList') && !hasDirtyDevices)) {
+          renderDevicesList();
+        }
+
+        // Load history for active profile
+        await loadProfileHistory(state.activeProfileId);
+
+        // Refresh logs if currently viewing logs tab
+        if (state.activeTab === 'logs') {
+          await loadLogs({ preserveScroll: true });
         }
       } catch (err) {
-        showToast(err.message, 'error');
+        if (manual) showToast(err.message, 'error');
       } finally {
-        setTimeout(() => icon.classList.remove('animate-spin'), 400);
+        state.isLoading = false;
+        if (manual) {
+          setTimeout(() => icon.classList.remove('animate-spin'), 350);
+        }
       }
     }
 
+    async function loadProfileHistory(profileId) {
+      if (!profileId) return;
+      try {
+        const res = await fetchProxy(`/profiles/${encodeURIComponent(profileId)}/history?limit=8`);
+        state.historyByProfile[profileId] = res.history || [];
+        if (profileId === state.activeProfileId) {
+          renderHistoryList();
+        }
+      } catch {
+        // Keep existing history if transient failure
+      }
+    }
+
+    // --- Listeners Rendering ---
     function renderProfileTabs() {
       const container = document.getElementById('profileTabs');
       container.innerHTML = state.profiles.map(p => {
         const isActive = p.id === state.activeProfileId;
-        const isPlaying = p.playback?.status === 'playing';
+        const status = p.playback?.status || 'stopped';
+        const isPlaying = status === 'playing';
+        const isPaused = status === 'paused';
         const activeBg = p.id === 'nora' ? 'from-pink-500 to-purple-600' : 'from-indigo-500 to-blue-600';
 
+        const homeDevice = state.devices.find(d => d.device_id === p.default_device_id);
+        const homeLabel = homeDevice
+          ? (homeDevice.label || `${homeDevice.device_id.slice(0, 14)}...`)
+          : 'No Home Echo';
+
+        const statusDot = isPlaying
+          ? 'bg-emerald-400 animate-pulse'
+          : isPaused
+            ? 'bg-amber-400'
+            : 'bg-slate-600';
+
+        const statusText = isPlaying
+          ? 'Playing'
+          : isPaused
+            ? 'Paused'
+            : 'Idle';
+
+        const statusColor = isPlaying
+          ? 'text-emerald-400'
+          : isPaused
+            ? 'text-amber-400'
+            : 'text-slate-400';
+
         return `
-          <button onclick="selectProfile('${p.id}')" class="p-3.5 rounded-xl border text-left transition relative overflow-hidden flex items-center justify-between ${
-            isActive 
-              ? 'bg-slate-800 border-purple-500/80 shadow-lg shadow-purple-500/10' 
-              : 'bg-slate-800/40 border-slate-700/60 hover:bg-slate-800/80'
+          <button onclick="selectProfile('${escapeHtml(p.id)}')" class="p-3.5 rounded-xl border text-left transition flex items-center justify-between gap-3 ${
+            isActive
+              ? 'bg-slate-900 border-purple-500/80 shadow-lg shadow-purple-500/10'
+              : 'bg-slate-900/50 border-slate-800 hover:bg-slate-900'
           }">
-            <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl bg-gradient-to-tr ${activeBg} flex items-center justify-center font-bold text-white shadow-md">
-                ${p.name.charAt(0)}
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-gradient-to-tr ${activeBg} flex items-center justify-center font-bold text-white shadow-md flex-shrink-0">
+                ${escapeHtml(p.name.charAt(0))}
               </div>
-              <div>
-                <h4 class="font-bold text-sm text-white">${p.name}</h4>
-                <p class="text-xs ${isPlaying ? 'text-emerald-400' : 'text-slate-400'} flex items-center gap-1">
-                  <span class="w-1.5 h-1.5 rounded-full ${isPlaying ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}"></span>
-                  ${isPlaying ? 'Playing' : 'Idle'}
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <h4 class="font-bold text-sm text-white">${escapeHtml(p.name)}</h4>
+                  <span class="text-[11px] ${statusColor} flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full ${statusDot}"></span>
+                    ${statusText}
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-400 truncate mt-0.5">
+                  <i class="fa-solid fa-satellite-dish text-[10px] mr-1 text-slate-500"></i>${escapeHtml(homeLabel)}
                 </p>
               </div>
             </div>
-            ${isActive ? '<i class="fa-solid fa-circle-check text-purple-400 text-base"></i>' : ''}
+            ${isActive ? '<i class="fa-solid fa-circle-check text-purple-400 text-base flex-shrink-0"></i>' : ''}
           </button>
         `;
       }).join('');
@@ -431,6 +639,8 @@
       state.activeProfileId = profileId;
       renderProfileTabs();
       renderActiveProfile();
+      renderHistoryList();
+      loadProfileHistory(profileId);
     }
 
     function renderActiveProfile() {
@@ -440,7 +650,6 @@
       document.getElementById('playbackLoading').classList.add('hidden');
       document.getElementById('playbackContent').classList.remove('hidden');
 
-      // Profile avatar
       const avatar = document.getElementById('profileAvatar');
       avatar.innerText = profile.name.charAt(0);
       avatar.className = `w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-lg text-white shadow-inner bg-gradient-to-tr ${
@@ -448,144 +657,176 @@
       }`;
 
       document.getElementById('currentProfileName').innerText = profile.name;
+      document.getElementById('historyProfileName').innerText = profile.name;
+
       const knownDevice = state.devices.find(d => d.device_id === profile.default_device_id);
-      const deviceFriendly = knownDevice?.label ? `${escapeHtml(knownDevice.label)} ` : '';
-      document.getElementById('currentDeviceLabel').innerHTML = profile.default_device_id
-        ? `<i class="fa-solid fa-satellite-dish text-emerald-400"></i> ${deviceFriendly}<code class="font-mono text-slate-300 text-[10px]">${escapeHtml(profile.default_device_id.slice(0, 18))}...</code>`
-        : `<i class="fa-solid fa-circle-exclamation text-amber-400"></i> No primary Echo mapped`;
+      const deviceLabelEl = document.getElementById('currentDeviceLabel');
+      if (profile.default_device_id) {
+        const labelText = knownDevice?.label ? escapeHtml(knownDevice.label) : 'Unnamed Echo';
+        deviceLabelEl.innerHTML = `
+          <i class="fa-solid fa-satellite-dish text-emerald-400"></i>
+          <span>Home Echo: <strong class="text-slate-200 font-medium">${labelText}</strong></span>
+          <button onclick="switchTab('devices')" class="text-indigo-400 hover:text-indigo-300 underline ml-1">Change</button>
+        `;
+      } else {
+        deviceLabelEl.innerHTML = `
+          <i class="fa-solid fa-circle-exclamation text-amber-400"></i>
+          <span>No Home Echo assigned</span>
+          <button onclick="switchTab('devices')" class="text-indigo-400 hover:text-indigo-300 underline ml-1">Assign</button>
+        `;
+      }
 
-      document.getElementById('deviceIdInput').value = profile.default_device_id || '';
-
-      // Playback State
       const pb = profile.playback;
       const statusBadge = document.getElementById('playbackStatusBadge');
+      const playModeBadge = document.getElementById('playModeBadge');
       const discIcon = document.getElementById('discIcon');
 
       if (pb && pb.status === 'playing') {
         statusBadge.className = 'px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
         statusBadge.innerText = 'Playing';
-        discIcon.classList.add('text-purple-400', 'animate-spin');
-        discIcon.classList.remove('text-slate-600');
+        discIcon.className = 'fa-solid fa-compact-disc text-2xl text-purple-400 animate-spin flex-shrink-0';
       } else if (pb && pb.status === 'paused') {
         statusBadge.className = 'px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase bg-amber-500/20 text-amber-400 border border-amber-500/30';
         statusBadge.innerText = 'Paused';
-        discIcon.classList.remove('animate-spin');
-        discIcon.classList.add('text-amber-400');
+        discIcon.className = 'fa-solid fa-compact-disc text-2xl text-amber-400 flex-shrink-0';
       } else {
-        statusBadge.className = 'px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase bg-slate-700 text-slate-300';
+        statusBadge.className = 'px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase bg-slate-800 text-slate-400 border border-slate-700';
         statusBadge.innerText = 'Idle';
-        discIcon.classList.remove('animate-spin', 'text-purple-400', 'text-amber-400');
-        discIcon.classList.add('text-slate-600');
+        discIcon.className = 'fa-solid fa-compact-disc text-2xl text-slate-700 flex-shrink-0';
+      }
+
+      if (pb?.current_episode_id && pb?.play_mode) {
+        playModeBadge.classList.remove('hidden');
+        playModeBadge.innerText = `${pb.play_mode} mode`;
+      } else {
+        playModeBadge.classList.add('hidden');
+      }
+
+      const activePod = state.podcasts.find(pod => pod.id === pb?.active_podcast_id);
+      const artworkEl = document.getElementById('nowPlayingArtwork');
+      if (activePod?.image_url) {
+        artworkEl.innerHTML = `<img src="${escapeHtml(activePod.image_url)}" class="w-full h-full object-cover" onerror="this.remove()">`;
+      } else {
+        artworkEl.innerHTML = '<i class="fa-solid fa-podcast text-xl"></i>';
       }
 
       document.getElementById('nowPlayingPodcast').innerText = pb?.podcast_title || 'No active show';
-      document.getElementById('nowPlayingTitle').innerText = pb?.episode_title || 'Nothing currently queued';
+      document.getElementById('nowPlayingTitle').innerText = pb?.episode_title || 'Nothing currently active';
 
       const offsetSec = Math.floor((pb?.offset_ms || 0) / 1000);
-      const totalSec = pb?.duration_seconds || (offsetSec > 0 ? offsetSec * 2 : 0);
+      const totalSec = pb?.duration_seconds || 0;
       const percent = totalSec > 0 ? Math.min(100, Math.round((offsetSec / totalSec) * 100)) : 0;
 
       document.getElementById('progressBar').style.width = `${percent}%`;
       document.getElementById('currentOffset').innerText = formatTime(offsetSec);
       document.getElementById('totalDuration').innerText = totalSec > 0 ? formatTime(totalSec) : '--:--';
+
+      const hasEpisode = Boolean(pb?.current_episode_id);
+      document.getElementById('resetOffsetBtn').disabled = !hasEpisode || offsetSec === 0;
+      document.getElementById('clearEpisodeBtn').disabled = !hasEpisode;
     }
 
-    function renderPodcastSelect() {
-      const select = document.getElementById('randomPodcastSelect');
-      select.innerHTML = '<option value="">-- Choose a Podcast --</option>' +
-        state.podcasts.map(pod => `<option value="${pod.id}">${pod.title}</option>`).join('');
+    function renderHistoryList() {
+      const container = document.getElementById('historyList');
+      const items = state.historyByProfile[state.activeProfileId] || [];
+
+      if (items.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500 py-3 text-center">No listening history yet for this profile.</p>`;
+        return;
+      }
+
+      container.innerHTML = items.map(item => {
+        const offsetSec = Math.floor((item.last_offset_ms || 0) / 1000);
+        const statusBadge = item.completed
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Completed</span>`
+          : offsetSec > 0
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20">At ${formatTime(offsetSec)}</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-800 text-slate-400">Started</span>`;
+
+        return `
+          <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-lg bg-slate-800 flex-shrink-0 overflow-hidden flex items-center justify-center text-slate-500">
+                ${item.podcast_image_url ? `<img src="${escapeHtml(item.podcast_image_url)}" class="w-full h-full object-cover" onerror="this.remove()">` : '<i class="fa-solid fa-radio text-xs"></i>'}
+              </div>
+              <div class="min-w-0">
+                <p class="text-xs font-semibold text-slate-200 truncate">${escapeHtml(item.episode_title)}</p>
+                <p class="text-[11px] text-slate-400 truncate">${escapeHtml(item.podcast_title)} • ${formatRelativeTime(item.played_at)}</p>
+              </div>
+            </div>
+            <div class="flex-shrink-0">${statusBadge}</div>
+          </div>
+        `;
+      }).join('');
     }
 
-    function formatRelativeTime(dateString) {
-      if (!dateString) return 'Never';
-      // SQLite returns UTC string like 'YYYY-MM-DD HH:MM:SS'
-      const date = new Date(dateString.includes('T') ? dateString : dateString.replace(' ', 'T') + 'Z');
-      const diffSec = Math.floor((Date.now() - date.getTime()) / 1000);
-      if (isNaN(diffSec) || diffSec < 0) return 'Just now';
-      if (diffSec < 60) return 'Just now';
-      if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-      return `${Math.floor(diffSec / 86400)}d ago`;
+    async function resetPlayback() {
+      try {
+        await fetchProxy(`/profiles/${encodeURIComponent(state.activeProfileId)}/playback/reset`, {
+          method: 'POST',
+          body: JSON.stringify({ offset_ms: 0 })
+        });
+        showToast('Saved progress reset to 0:00', 'success');
+        loadAllData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
     }
 
+    async function clearPlayback() {
+      try {
+        await fetchProxy(`/profiles/${encodeURIComponent(state.activeProfileId)}/playback/clear`, {
+          method: 'POST',
+          body: JSON.stringify({ clear_show: false })
+        });
+        showToast('Active episode cleared', 'success');
+        loadAllData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // --- Podcasts ---
     function renderPodcastsGrid() {
       const grid = document.getElementById('podcastsGrid');
       if (state.podcasts.length === 0) {
         grid.innerHTML = `
-          <div class="col-span-2 text-center py-8 bg-slate-800/40 rounded-xl border border-slate-700/50">
+          <div class="col-span-2 text-center py-10 bg-slate-900/50 rounded-2xl border border-slate-800">
             <p class="text-sm text-slate-400">No podcasts added yet. Click "+ Add Podcast" to add your first feed.</p>
           </div>
         `;
         return;
       }
 
-      grid.innerHTML = state.podcasts.map(pod => `
-        <div class="bg-slate-800 border border-slate-700/70 rounded-xl p-4 flex gap-4 items-center justify-between">
-          <div class="flex items-center gap-3 overflow-hidden">
-            <div class="w-14 h-14 rounded-lg bg-slate-700 flex-shrink-0 overflow-hidden flex items-center justify-center text-slate-500">
-              ${pod.image_url ? `<img src="${pod.image_url}" class="w-full h-full object-cover" onerror="this.remove()">` : '<i class="fa-solid fa-radio text-lg"></i>'}
+      grid.innerHTML = state.podcasts.map(pod => {
+        const epCount = typeof pod.episode_count === 'number' ? pod.episode_count : 0;
+        return `
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex gap-3 items-center justify-between">
+            <div class="flex items-center gap-3 overflow-hidden min-w-0">
+              <div class="w-14 h-14 rounded-xl bg-slate-800 flex-shrink-0 overflow-hidden flex items-center justify-center text-slate-500 border border-slate-700/60">
+                ${pod.image_url ? `<img src="${escapeHtml(pod.image_url)}" class="w-full h-full object-cover" onerror="this.remove()">` : '<i class="fa-solid fa-radio text-lg"></i>'}
+              </div>
+              <div class="min-w-0">
+                <h4 class="font-bold text-sm text-white truncate" title="${escapeHtml(pod.title)}">${escapeHtml(pod.title)}</h4>
+                <p class="text-xs text-slate-400 mt-0.5">
+                  <span>${epCount} episode${epCount === 1 ? '' : 's'}</span>
+                  <span class="text-slate-600 mx-1">•</span>
+                  <span>Synced ${formatRelativeTime(pod.last_synced_at)}</span>
+                </p>
+              </div>
             </div>
-            <div class="min-w-0">
-              <h4 class="font-bold text-sm text-white truncate">${pod.title}</h4>
-              <p class="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
-                <i class="fa-regular fa-clock text-[10px] text-slate-500"></i>
-                <span>Synced: <strong class="text-slate-300 font-normal">${formatRelativeTime(pod.last_synced_at)}</strong></span>
-              </p>
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+              <button onclick="syncPodcast('${escapeHtml(pod.id)}', this)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 transition flex items-center gap-1.5" title="Sync Feed">
+                <i class="fa-solid fa-arrows-rotate text-xs"></i>
+                <span class="hidden sm:inline">Sync</span>
+              </button>
+              <button onclick="openDeleteModal('${escapeHtml(pod.id)}', '${escapeHtml(pod.title)}')" class="bg-slate-800 hover:bg-rose-950/70 text-slate-400 hover:text-rose-300 px-2.5 py-1.5 rounded-lg text-xs border border-slate-700 hover:border-rose-800/60 transition" title="Delete Podcast">
+                <i class="fa-solid fa-trash-can text-xs"></i>
+              </button>
             </div>
           </div>
-          <button onclick="syncPodcast('${pod.id}', this)" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 flex-shrink-0" title="Sync Feed">
-            <i class="fa-solid fa-arrows-rotate text-xs"></i>
-            <span>Sync</span>
-          </button>
-        </div>
-      `).join('');
-    }
-
-    async function triggerRandomPlay() {
-      const select = document.getElementById('randomPodcastSelect');
-      const podcastId = select.value;
-      if (!podcastId) {
-        showToast('Please select a podcast first', 'error');
-        return;
-      }
-
-      try {
-        const res = await fetchProxy(`/profiles/${state.activeProfileId}/random-play`, {
-          method: 'POST',
-          body: JSON.stringify({ podcast_id: podcastId })
-        });
-        showToast(`Playing "${res.episode.title}" for ${state.activeProfileId}!`, 'success');
-        loadAllData();
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    }
-
-    async function resetPlayback() {
-      try {
-        await fetchProxy(`/profiles/${state.activeProfileId}/playback/reset`, {
-          method: 'POST',
-          body: JSON.stringify({ offset_ms: 0 })
-        });
-        showToast('Playback offset reset to 0:00', 'success');
-        loadAllData();
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    }
-
-    async function saveDeviceId() {
-      const deviceId = document.getElementById('deviceIdInput').value.trim();
-      try {
-        await fetchProxy(`/profiles/${state.activeProfileId}/device`, {
-          method: 'POST',
-          body: JSON.stringify({ device_id: deviceId || null })
-        });
-        showToast('Assigned Echo device ID updated', 'success');
-        loadAllData();
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
+        `;
+      }).join('');
     }
 
     async function syncPodcast(podcastId, btn) {
@@ -594,7 +835,7 @@
       btn.disabled = true;
 
       try {
-        const res = await fetchProxy(`/podcasts/${podcastId}/sync`, { method: 'POST' });
+        const res = await fetchProxy(`/podcasts/${encodeURIComponent(podcastId)}/sync`, { method: 'POST' });
         showToast(`Synced ${res.addedOrUpdated} episodes!`, 'success');
         loadAllData();
       } catch (err) {
@@ -623,7 +864,29 @@
     }
 
     function toggleAddPodcastModal(show) {
-      document.getElementById('addPodcastModal').classList.toggle('hidden', !show);
+      const modal = document.getElementById('addPodcastModal');
+      modal.classList.toggle('hidden', !show);
+      if (show) {
+        state.slugManuallyEdited = false;
+        document.getElementById('addPodcastForm').reset();
+        document.getElementById('podcastTitle').focus();
+      }
+    }
+
+    function markSlugEdited() {
+      state.slugManuallyEdited = true;
+    }
+
+    function autoFillSlug() {
+      if (state.slugManuallyEdited) return;
+      const title = document.getElementById('podcastTitle').value;
+      const slug = title
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .replace(/\s+/g, '-')
+        .replace(/-+/g, '-');
+      document.getElementById('podcastId').value = slug;
     }
 
     async function handleAddPodcast(e) {
@@ -646,34 +909,79 @@
         });
 
         const syncId = res.id || payload.id;
-        showToast('Podcast added! Ingesting episodes...', 'info');
+        showToast('Podcast added! Syncing episodes...', 'info');
         toggleAddPodcastModal(false);
-        document.getElementById('addPodcastForm').reset();
 
-        // Auto sync feed
-        await fetchProxy(`/podcasts/${syncId}/sync`, { method: 'POST' });
+        await fetchProxy(`/podcasts/${encodeURIComponent(syncId)}/sync`, { method: 'POST' });
         showToast('Feed synced successfully!', 'success');
         loadAllData();
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.innerHTML = 'Add Podcast';
+        btn.innerHTML = '<span>Add Podcast</span>';
       }
     }
 
-    // Auto-refresh every 10 seconds for live progress
-    setInterval(loadAllData, 10000);
+    function openDeleteModal(podcastId, podcastTitle) {
+      state.pendingDeletePodcast = podcastId;
+      document.getElementById('deletePodcastTitle').innerText = podcastTitle;
+      document.getElementById('deletePodcastModal').classList.remove('hidden');
+    }
+
+    function closeDeleteModal() {
+      state.pendingDeletePodcast = null;
+      document.getElementById('deletePodcastModal').classList.add('hidden');
+    }
+
+    async function confirmDeletePodcast() {
+      const id = state.pendingDeletePodcast;
+      if (!id) return;
+      const btn = document.getElementById('confirmDeleteBtn');
+      btn.disabled = true;
+      try {
+        await fetchProxy(`/podcasts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        showToast('Podcast deleted', 'success');
+        closeDeleteModal();
+        loadAllData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
 
     // --- Echo Devices Management ---
-    async function loadDevices() {
+    async function loadDevices({ forceRender = false } = {}) {
       try {
         const res = await fetchProxy('/devices');
         state.devices = res.devices || [];
+        document.getElementById('devicesCountBadge').innerText = state.devices.length;
+        if (forceRender) {
+          state.dirtyDeviceLabels = {};
+        }
         renderDevicesList();
+        renderProfileTabs();
         renderActiveProfile();
       } catch (err) {
         showToast(err.message, 'error');
+      }
+    }
+
+    function onDeviceLabelInput(deviceId, value) {
+      const dev = state.devices.find(d => d.device_id === deviceId);
+      const original = (dev?.label || '').trim();
+      if (value.trim() === original) {
+        delete state.dirtyDeviceLabels[deviceId];
+      } else {
+        state.dirtyDeviceLabels[deviceId] = value;
+      }
+      const saveBtn = document.querySelector(`[data-save-device="${CSS.escape(deviceId)}"]`);
+      if (saveBtn) {
+        const isDirty = deviceId in state.dirtyDeviceLabels;
+        saveBtn.className = isDirty
+          ? 'bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex-shrink-0'
+          : 'bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-700 transition flex-shrink-0';
       }
     }
 
@@ -681,15 +989,20 @@
       const container = document.getElementById('devicesList');
       if (!state.devices || state.devices.length === 0) {
         container.innerHTML = `
-          <div class="text-center py-6 bg-slate-800/40 rounded-xl border border-slate-700/50">
+          <div class="text-center py-8 bg-slate-900/50 rounded-2xl border border-slate-800">
             <p class="text-sm text-slate-400">No Echo devices seen yet. Ask Alexa to open Powercast on an Echo and it will show up here automatically.</p>
           </div>
         `;
         return;
       }
 
-      container.innerHTML = state.devices.map((dev, idx) => {
+      container.innerHTML = state.devices.map(dev => {
         const encodedId = encodeURIComponent(dev.device_id);
+        const currentValue = (dev.device_id in state.dirtyDeviceLabels)
+          ? state.dirtyDeviceLabels[dev.device_id]
+          : (dev.label || '');
+        const isDirty = dev.device_id in state.dirtyDeviceLabels;
+
         const ownerOptions = [
           `<option value="" ${!dev.default_profile_id ? 'selected' : ''}>Shared / No Home Owner</option>`,
           ...state.profiles.map(p =>
@@ -699,30 +1012,38 @@
 
         const hasSession = Boolean(dev.session_profile_id);
         const sessionBadge = hasSession
-          ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] bg-amber-500/10 text-amber-300 border border-amber-500/20">
+          ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] bg-amber-500/10 text-amber-300 border border-amber-500/20">
                Active session: <strong>${escapeHtml(dev.session_profile_name || dev.session_profile_id)}</strong> (${formatRelativeTime(dev.session_last_active_at)})
                <button onclick="clearDeviceSession('${encodedId}')" class="ml-1 text-amber-200 hover:text-white underline" title="Clear temporary session">Clear</button>
              </span>`
           : `<span class="text-[11px] text-slate-500">No active session</span>`;
 
         return `
-          <div class="bg-slate-800 border border-slate-700/70 rounded-xl p-4 space-y-3">
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div class="flex items-center gap-2 flex-1 min-w-0">
-                <input type="text" id="deviceLabel-${idx}" value="${escapeHtml(dev.label || '')}" placeholder="Nickname (e.g. Nora's Room Echo)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-white focus:outline-none focus:border-indigo-500 flex-1 min-w-0">
-                <button onclick="saveDeviceLabel('${encodedId}', ${idx})" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium transition flex-shrink-0">
+                <input type="text"
+                  data-device-input="${escapeHtml(dev.device_id)}"
+                  value="${escapeHtml(currentValue)}"
+                  oninput="onDeviceLabelInput('${escapeHtml(dev.device_id)}', this.value)"
+                  placeholder="Nickname (e.g. Nora's Room Echo)"
+                  class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-white focus:outline-none focus:border-indigo-500 flex-1 min-w-0">
+                <button
+                  data-save-device="${escapeHtml(dev.device_id)}"
+                  onclick="saveDeviceLabel('${encodedId}', '${escapeHtml(dev.device_id)}')"
+                  class="${isDirty ? 'bg-indigo-600 hover:bg-indigo-500 text-white font-semibold' : 'bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium border border-slate-700'} px-3 py-1.5 rounded-lg text-xs transition flex-shrink-0">
                   Save Name
                 </button>
               </div>
               <div class="flex items-center gap-2 flex-shrink-0">
-                <select onchange="assignDeviceOwner('${encodedId}', this.value)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-purple-500">
+                <select onchange="assignDeviceOwner('${encodedId}', this.value)" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-purple-500">
                   ${ownerOptions}
                 </select>
               </div>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pt-1 border-t border-slate-700/50">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pt-2 border-t border-slate-800">
               <div class="flex items-center gap-2 min-w-0">
-                <code class="font-mono text-[11px] text-slate-400 truncate max-w-[260px] sm:max-w-md" title="${escapeHtml(dev.device_id)}">${escapeHtml(dev.device_id)}</code>
+                <code class="font-mono text-[11px] text-slate-400 truncate max-w-[240px] sm:max-w-md" title="${escapeHtml(dev.device_id)}">${escapeHtml(dev.device_id)}</code>
                 <button onclick="copyText('${escapeHtml(dev.device_id)}')" class="text-slate-400 hover:text-white" title="Copy Device ID">
                   <i class="fa-regular fa-copy"></i>
                 </button>
@@ -736,16 +1057,17 @@
       }).join('');
     }
 
-    async function saveDeviceLabel(encodedId, idx) {
-      const input = document.getElementById(`deviceLabel-${idx}`);
+    async function saveDeviceLabel(encodedId, deviceId) {
+      const input = document.querySelector(`[data-device-input="${CSS.escape(deviceId)}"]`);
       const label = input ? input.value.trim() : '';
       try {
         await fetchProxy(`/devices/${encodedId}/label`, {
           method: 'PUT',
           body: JSON.stringify({ label })
         });
+        delete state.dirtyDeviceLabels[deviceId];
         showToast('Echo nickname saved', 'success');
-        loadDevices();
+        await loadDevices();
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -784,7 +1106,7 @@
     }
 
     // --- Server Logs Viewer ---
-    async function loadLogs() {
+    async function loadLogs({ preserveScroll = false } = {}) {
       const level = document.getElementById('logLevelSelect').value;
       const lines = document.getElementById('logLinesSelect').value || '250';
       const params = new URLSearchParams({ lines });
@@ -798,7 +1120,7 @@
         document.getElementById('logsFileLabel').innerText = state.logFilePath
           ? `${state.logFilePath} (${state.logTotalLines} total lines)`
           : 'Recent server logs';
-        renderLogs();
+        renderLogs({ preserveScroll });
       } catch (err) {
         document.getElementById('logsViewer').innerHTML = `<p class="text-rose-400">Failed to load logs: ${escapeHtml(err.message)}</p>`;
       }
@@ -810,8 +1132,11 @@
       return state.logs.filter(line => line.toLowerCase().includes(q));
     }
 
-    function renderLogs() {
+    function renderLogs({ preserveScroll = false } = {}) {
       const viewer = document.getElementById('logsViewer');
+      const wasNearBottom = (viewer.scrollHeight - viewer.scrollTop - viewer.clientHeight) < 40;
+      const prevScrollTop = viewer.scrollTop;
+
       const filtered = getFilteredLogs();
       if (filtered.length === 0) {
         viewer.innerHTML = `<p class="text-slate-500">No matching log lines.</p>`;
@@ -827,7 +1152,11 @@
         return `<div class="${colorClass} whitespace-pre-wrap break-all">${escapeHtml(line)}</div>`;
       }).join('');
 
-      viewer.scrollTop = viewer.scrollHeight;
+      if (!preserveScroll || wasNearBottom) {
+        viewer.scrollTop = viewer.scrollHeight;
+      } else {
+        viewer.scrollTop = prevScrollTop;
+      }
     }
 
     async function copyVisibleLogs() {
@@ -839,8 +1168,11 @@
       await copyText(filtered.join('\n'));
     }
 
-    // Initial load
+    // --- Init ---
+    const initialHash = window.location.hash.replace('#', '');
+    switchTab(initialHash || 'listeners');
     loadAllData();
+    startAutoRefreshLoop();
   </script>
 </body>
 </html>
